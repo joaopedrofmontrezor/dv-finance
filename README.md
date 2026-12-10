@@ -28,3 +28,24 @@ pnpm dev                     # http://localhost:3000
 | `pnpm test:watch`   | testes em modo watch                  |
 | `pnpm format`       | formata o código com Prettier         |
 | `pnpm format:check` | confere a formatação sem alterar nada |
+| `pnpm db:generate`  | gera migração a partir do schema      |
+| `pnpm db:migrate`   | aplica as migrações pendentes         |
+| `pnpm db:studio`    | abre o Drizzle Studio                 |
+
+## Banco de dados
+
+Postgres no [Neon](https://neon.tech) com [Drizzle ORM](https://orm.drizzle.team). O schema fica em `src/lib/db/schema/` e as migrações versionadas em `drizzle/`.
+
+**Branches do Neon:**
+
+- `dev`: desenvolvimento local **e** previews da Vercel. Use as connection strings dela no `.env.local`.
+- `main`: só Production. Nunca aponte o ambiente local para ela.
+
+**Variáveis** (no padrão da integração Neon + Vercel):
+
+- `DATABASE_URL`: conexão **com pooler**, usada pelo app.
+- `DATABASE_URL_UNPOOLED`: conexão **direta**, usada só pelo drizzle-kit (`db:generate`, `db:migrate`, `db:studio`).
+
+**Fluxo de migrações:** altere o schema, rode `pnpm db:generate`, revise o SQL gerado em `drizzle/` e aplique com `pnpm db:migrate`. Não use `drizzle-kit push` e nunca edite uma migração que já foi mergeada.
+
+Para conferir a conexão, com o `pnpm dev` rodando: `GET /api/health` responde `{ "ok": true }`.

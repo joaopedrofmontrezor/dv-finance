@@ -49,7 +49,8 @@ DV Finance é um app pessoal de finanças, instalado no iPhone como PWA. A ideia
 
 | Variável | Uso |
 |---|---|
-| `DATABASE_URL` | Connection string do Neon: branch `dev` localmente e nas previews; branch `main` só em Production |
+| `DATABASE_URL` | Connection string do Neon **com pooler**, usada pelo app (`src/lib/db`): branch `dev` localmente e nas previews; branch `main` só em Production |
+| `DATABASE_URL_UNPOOLED` | Connection string do Neon **direta** (sem pooler), da mesma branch, usada só pelo drizzle-kit (`db:generate`, `db:migrate`, `db:studio`). Segue o padrão da integração Neon + Vercel |
 | `BETTER_AUTH_SECRET` | Segredo do Better Auth |
 | `BETTER_AUTH_URL` | URL base do app (ex.: `http://localhost:3000`, `https://dv-finance.vercel.app`). Nas previews, usar a URL dinâmica da Vercel (`VERCEL_URL`) e/ou liberar os domínios de preview do projeto em `trustedOrigins` |
 | `CRON_SECRET` | Protege `/api/cron/*` (a Vercel envia `Authorization: Bearer <CRON_SECRET>`) |
