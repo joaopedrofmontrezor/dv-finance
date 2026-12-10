@@ -1,0 +1,50 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# Um push novo no mesmo PR (ou na main) cancela a execução anterior.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    # Este é o nome do status check exigido no ruleset da main.
+    name: CI
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    # Valores fictícios: o CI não usa segredos reais nem acessa o banco.
+    env:
+      DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
+      DATABASE_URL_UNPOOLED: postgresql://ci:ci@localhost:5432/ci
+      BETTER_AUTH_SECRET: ci-fake-secret-not-used-anywhere
+      BETTER_AUTH_URL: http://localhost:3000
+      CRON_SECRET: ci-fake-cron-secret
+      NEXT_TELEMETRY_DISABLED: "1"
+
+    steps:
+      - uses: actions/checkout@v7
+
+      # Sem `version`: usa o `packageManager` do package.json.
+      - uses: pnpm/action-setup@v6
+        with:
+          cache: true
+
+      # Lê o `engines.node` (24.x) do package.json.
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: package.json
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm format:check
+      - run: pnpm build

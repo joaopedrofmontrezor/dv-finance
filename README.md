@@ -1,5 +1,7 @@
 # DV Finance
 
+[![CI](https://github.com/joaopedrofmontrezor/dv-finance/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/joaopedrofmontrezor/dv-finance/actions/workflows/ci.yml)
+
 App pessoal de finanças (PWA para iPhone) com registro automático das compras feitas com Apple Pay. A especificação completa está em [`docs/SPEC.md`](docs/SPEC.md).
 
 ## Pré-requisitos
