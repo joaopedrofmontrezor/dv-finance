@@ -25,28 +25,33 @@ DV Finance é um app pessoal de finanças, instalado no iPhone como PWA. A ideia
 
 | Camada | Escolha |
 |---|---|
+| Runtime | Node.js **24 LTS** (`engines.node: "24.x"` no `package.json`), igual à produção na Vercel |
 | Framework | Next.js (App Router) + TypeScript (strict) |
-| Gerenciador de pacotes | pnpm |
+| Gerenciador de pacotes | pnpm, versão fixada em `packageManager` (`pnpm@12.28.0`) |
 | UI | Tailwind CSS + shadcn/ui + lucide-react (ícones) + sonner (toasts) |
 | Gráficos | Recharts (via componentes de chart do shadcn/ui) |
-| Banco | Postgres no **Neon** (branch `main` = produção, branch `dev` = desenvolvimento) |
+| Banco | Postgres no **Neon**, região `aws-sa-east-1` (São Paulo). Branch `main` = só Production; branch `dev` = desenvolvimento local **e** previews da Vercel |
 | ORM / migrações | Drizzle ORM + drizzle-kit (migrações versionadas, nunca `push` em produção). Driver `@neondatabase/serverless` em modo que suporte transações (Pool/WebSocket) |
 | Autenticação | Better Auth (e-mail + senha, adapter Drizzle) |
 | Validação | Zod |
 | Datas | date-fns + @date-fns/tz, locale pt-BR |
-| PWA | Web App Manifest + service worker com Serwist |
+| PWA | Web App Manifest + service worker com Serwist (ou service worker manual em `public/`, ver abaixo) |
 | Testes | Vitest |
-| Deploy | Vercel (deploy automático da `main`; previews por PR) + Vercel Cron |
+| Deploy | Vercel (deploy automático da `main`; previews por PR) + Vercel Cron. Funções na região **`gru1`** (São Paulo), perto do banco (`"regions": ["gru1"]` no `vercel.json`) |
 
 > Use sempre as versões estáveis atuais e consulte a documentação oficial quando houver dúvida sobre APIs. As bibliotecas mudam.
+
+**Node local:** o desenvolvimento pode rodar em Node mais novo (hoje, 26). Se aparecer incompatibilidade, a referência é o Node 24 da produção.
+
+**Service worker:** na #7, conferir a compatibilidade atual do Serwist com o Turbopack. Se for complicado, um service worker manual e simples em `public/` é aceitável, porque só guardamos em cache assets estáticos (§9).
 
 ### Variáveis de ambiente
 
 | Variável | Uso |
 |---|---|
-| `DATABASE_URL` | Connection string do Neon (dev localmente, main em produção) |
+| `DATABASE_URL` | Connection string do Neon: branch `dev` localmente e nas previews; branch `main` só em Production |
 | `BETTER_AUTH_SECRET` | Segredo do Better Auth |
-| `BETTER_AUTH_URL` | URL base do app (ex.: `http://localhost:3000`, `https://dv-finance.vercel.app`) |
+| `BETTER_AUTH_URL` | URL base do app (ex.: `http://localhost:3000`, `https://dv-finance.vercel.app`). Nas previews, usar a URL dinâmica da Vercel (`VERCEL_URL`) e/ou liberar os domínios de preview do projeto em `trustedOrigins` |
 | `CRON_SECRET` | Protege `/api/cron/*` (a Vercel envia `Authorization: Bearer <CRON_SECRET>`) |
 
 ## 3. Regras de domínio
@@ -54,11 +59,13 @@ DV Finance é um app pessoal de finanças, instalado no iPhone como PWA. A ideia
 ### 3.1 Dinheiro
 - Valores **sempre em centavos, como inteiro** (`amount_cents`). Nunca usar float para guardar ou somar dinheiro.
 - `amount_cents` é **sempre positivo**; o sentido vem do `type` (`income` = entrada, `expense` = saída).
+- Lançamento manual só exige valor > 0, sem teto. O limite de R$ 100.000,00 vale **só** para o Apple Pay (§5.4).
 - Exibição com `Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' })`, sempre pelo componente `<Money>` (que respeita o botão de olho).
 
 ### 3.2 Datas e fuso horário
 - Fuso de referência: **America/Sao_Paulo**.
 - Persistir como `timestamptz`. Os limites de dia, semana, mês e ano são calculados no fuso de São Paulo.
+- "Hoje" é sempre o dia em São Paulo, mesmo quando o código roda em UTC (Vercel, cron).
 - A semana começa na **segunda-feira**.
 - Toda lógica de período fica em `src/lib/dates.ts`, com testes.
 
@@ -160,6 +167,8 @@ Formato do token: `dvf_` + 32 bytes aleatórios em base64url. É exibido **uma �
 
 > Os nomes exatos das ações e variáveis podem variar um pouco conforme a versão do iOS. O guia detalhado fica em `docs/ATALHO-IOS.md`.
 
+**Limitação aceita:** se o iPhone estiver sem internet na hora da compra, a chamada do Atalho falha e a compra não é registrada. Nesse caso o lançamento é feito à mão. O guia da #18 deve deixar isso explícito.
+
 ### 5.2 Contrato do endpoint
 
 `POST /api/transactions/apple-pay`
@@ -182,29 +191,42 @@ Respostas (sempre JSON e sempre com `message` pronta para notificação):
 |---|---|---|
 | 201 | Registrado | `✅ R$ 25,90 · Padaria São José · Alimentação` |
 | 200 | Duplicado (ver abaixo); devolve o lançamento existente com `duplicate: true` | `ℹ️ Já registrado: R$ 25,90 · Padaria São José` |
-| 400 | Valor ou estabelecimento inválido | `⚠️ Não consegui ler o valor "abc"` |
+| 400 | Valor ou estabelecimento inválido, ou valor acima do limite | `⚠️ Não consegui ler o valor "abc"` |
+| 400 | Valor negativo (estorno) | `↩️ Estorno/valor negativo não registrado: -R$ 25,90` |
+| 400 | Moeda estrangeira | `🌎 Compra em moeda estrangeira não registrada: US$ 12.00. Lance manualmente em R$.` |
 | 401 | Token ausente, inválido ou revogado | `🔒 Token inválido. Gere um novo em Ajustes.` |
 
 Corpo de sucesso: `{ id, amountCents, merchant, category: { id, name } | null, duplicate, message }`.
 
-Fluxo: autenticar token → validar com Zod → converter valor (§5.4) → normalizar estabelecimento (§5.3) → checar duplicidade → sugerir categoria (§5.5) → inserir (`expense`, `variable`, `apple_pay`) → montar `message`.
+Nas mensagens de rejeição, `<valor>` é o valor como foi recebido do Atalho.
 
-**Duplicidade:** mesmo usuário + mesmo `merchant_normalized` + mesmo `amount_cents` + `source = apple_pay` nos últimos **3 minutos**. Protege contra o Atalho disparar duas vezes.
+Fluxo: autenticar token → validar com Zod → converter valor (§5.4; rejeita negativo, moeda estrangeira e valor acima de R$ 100.000,00) → normalizar estabelecimento (§5.3) → checar duplicidade → sugerir categoria (§5.5) → inserir (`expense`, `variable`, `apple_pay`) → montar `message`.
+
+**Duplicidade:** mesmo usuário + mesmo `merchant_normalized` + mesmo `amount_cents` + `source = apple_pay`, com `created_at` nos últimos **3 minutos** (a janela é contada pelo momento do registro, não pelo `occurredAt`). Protege contra o Atalho disparar duas vezes.
+
+Efeito colateral aceito: duas compras legítimas iguais no mesmo lugar em menos de 3 minutos viram uma só. A `message` "ℹ️ Já registrado" avisa, e a segunda é lançada à mão.
 
 **Segurança:** nunca logar o token nem o cabeçalho `Authorization`.
 
 ### 5.3 Normalização do estabelecimento (`normalizeMerchant`)
 1. minúsculas;
 2. remover acentos;
-3. remover prefixos de adquirentes/intermediadores (`pag*`, `mp*`, `sumup*`, `pg*`, `ifd*`, etc.);
-4. trocar pontuação por espaço;
-5. remover sufixos societários (`ltda`, `me`, `epp`, `eireli`, `sa`, `s a`);
-6. remover espaços duplicados e das pontas.
+3. **prefixos que indicam categoria:** alguns prefixos são mapeados direto para o `key` de uma categoria padrão **antes** de serem removidos (ex.: `ifd*` → `food`). Essa dica de categoria é devolvida junto com o nome normalizado e usada em §5.5;
+4. remover prefixos de adquirentes/intermediadores (`pag*`, `mp*`, `sumup*`, `pg*`, `ifd*`, etc.);
+5. trocar pontuação por espaço;
+6. remover sufixos societários (`ltda`, `me`, `epp`, `eireli`, `sa`, `s a`) **só quando estão no fim do nome**;
+7. remover espaços duplicados e das pontas.
 
-Exemplos: `"PADARIA SÃO JOSÉ LTDA"` → `padaria sao jose`; `"PAG*PadariaSaoJose"` → `padariasaojose`; `"Drogaria São Paulo S.A."` → `drogaria sao paulo`.
+Exemplos: `"PADARIA SÃO JOSÉ LTDA"` → `padaria sao jose`; `"PAG*PadariaSaoJose"` → `padariasaojose`; `"Drogaria São Paulo S.A."` → `drogaria sao paulo`; `"IFD*Restaurante Bom Prato"` → `restaurante bom prato` (dica: `food`); `"ME GUSTA BURGER"` → `me gusta burger` (o `me` não está no fim, então fica).
+
+Nomes que chegam colados, como `padariasaojose`, não casam com nenhuma palavra-chave e ficam sem categoria na primeira compra. Depois que o usuário categoriza, o histórico (§5.5, passo 1) resolve as próximas.
 
 ### 5.4 Conversão do valor (`parseAmountToCents`)
-Aceita número ou string. Ignora `R$`, espaços (inclusive o espaço não separável ` `) e sinal de menos inicial. O separador decimal é o **último** `,` ou `.` seguido de exatamente 1 ou 2 dígitos no fim; os demais separadores são de milhar.
+Aceita número ou string. Ignora `R$` e espaços (inclusive o espaço não separável ` `). O separador decimal é o **último** `,` ou `.` seguido de exatamente 1 ou 2 dígitos no fim; os demais separadores são de milhar.
+
+- **Sinal de menos não é mais ignorado:** valor negativo (string com `-` ou número < 0) é um estorno e é **rejeitado**, sem registrar.
+- **Moeda estrangeira** (`US$`, `$` sem o `R`, `€`, `£`, códigos como `USD`/`EUR`, etc.) é **rejeitada**, sem registrar. Só `R$` ou nenhum símbolo são aceitos.
+- O parser devolve erros distintos (inválido, negativo, moeda estrangeira) para o endpoint montar a `message` certa (§5.2).
 
 | Entrada | Centavos |
 |---|---|
@@ -215,15 +237,18 @@ Aceita número ou string. Ignora `R$`, espaços (inclusive o espaço não separ�
 | `"1.234"` | 123400 |
 | `"10"` | 1000 |
 | `25.9` (número) | 2590 |
-| `"abc"`, `""`, `"0"` | erro |
+| `"abc"`, `""`, `"0"` | erro (inválido) |
+| `"-R$ 25,90"`, `"R$ -25,90"`, `-25.9` (número) | erro (negativo) |
+| `"US$ 12.00"`, `"€ 8,50"`, `"USD 12.00"` | erro (moeda estrangeira) |
 
-Rejeitar zero e valores acima de R$ 100.000,00 (provável erro de leitura).
+O parser rejeita zero. O **endpoint do Apple Pay** também rejeita valores acima de R$ 100.000,00 (provável erro de leitura). Esse teto não vale para lançamentos manuais (§3.1).
 
 ### 5.5 Categorização automática (`suggestCategory`)
 Ordem:
 1. **Histórico:** categoria do lançamento mais recente do mesmo usuário com o mesmo `merchant_normalized` e `category_id` preenchido (ignorando categorias arquivadas).
-2. **Regras por palavra-chave:** lista ordenada em `src/features/categorization/rules.ts`, com casamento por **palavra inteira** sobre o nome normalizado, mapeando para o `key` de uma categoria padrão. As regras mais específicas vêm primeiro (ex.: "mercado livre" antes de "mercado").
-3. **Nenhuma:** `category_id = null`; o lançamento vai para "A categorizar".
+2. **Dica do prefixo:** se a normalização (§5.3, passo 3) devolveu uma dica (ex.: `ifd*` → `food`), usar a categoria com esse `key`.
+3. **Regras por palavra-chave:** lista ordenada em `src/features/categorization/rules.ts`, com casamento por **palavra inteira** sobre o nome normalizado, mapeando para o `key` de uma categoria padrão. As regras mais específicas vêm primeiro (ex.: "mercado livre" antes de "mercado").
+4. **Nenhuma:** `category_id = null`; o lançamento vai para "A categorizar".
 
 Quando o usuário corrige a categoria de uma compra, as próximas no mesmo estabelecimento seguem a correção (pelo passo 1).
 
@@ -233,12 +258,16 @@ Regras iniciais (sugestão):
 | shopping | mercado livre, amazon, shopee, magalu, magazine luiza, renner, riachuelo, c&a, zara |
 | groceries | supermercado, mercado, atacadao, assai, carrefour, pao de acucar, hortifruti, sacolao |
 | food | ifood, restaurante, lanchonete, padaria, pizzaria, burger, mcdonalds, starbucks, cafeteria, cafe, sorveteria, acai |
-| transport | uber, 99, posto, shell, ipiranga, estacionamento, estapar, sem parar, metro |
+| transport | uber, 99app, 99 pop, 99 taxi, posto, shell, ipiranga, estacionamento, estapar, sem parar, metro |
 | health | drogaria, farmacia, droga raia, drogasil, pague menos, laboratorio, clinica |
 | subscriptions | netflix, spotify, apple com, disney, prime video, youtube |
 | leisure | cinema, cinemark, ingresso, teatro |
 | personal_care | barbearia, salao, cabeleireiro, estetica |
 | pets | pet, petz, cobasi, veterinario |
+
+- `99` sozinho **não** é palavra-chave (casaria com qualquer nome que tenha "99"); usar só as variações específicas acima.
+- Palavras curtas ou ambíguas (`cafe`, `pet`, `metro`, `shell`) precisam de testes com casos que devem casar e casos que não devem (ex.: `metro` não casa com `metropole`).
+- A lista é um ponto de partida e será ajustada com dados reais.
 
 ## 6. Telas
 
@@ -247,14 +276,18 @@ Navegação mobile-first. **Barra inferior:** Início · Extrato · **[+]** · R
 | Tela | Conteúdo |
 |---|---|
 | **Login** | E-mail e senha. Sem cadastro público. |
-| **Início** (`/`) | Entradas, saídas e saldo do mês; comparação dos gastos com o mesmo período do mês anterior; top categorias; metas em atenção; contador "A categorizar"; últimos lançamentos. |
+| **Início** (`/`) | Entradas, saídas e saldo do mês; comparação dos gastos com o mesmo período do mês anterior (ver abaixo); top categorias; metas em atenção; contador "A categorizar"; últimos lançamentos. |
 | **Extrato** (`/extrato`) | Seletor de período (Dia / Semana / Mês / Ano / Personalizado) com setas ‹ ›, estado na URL; resumo do período; lista agrupada por dia com total diário; filtros (tipo, categoria, fixo/variável, sem categoria) e busca. |
 | **Novo/editar lançamento** (drawer do **+**) | Saída/Entrada, valor (teclado numérico), descrição, categoria (grade de ícones), data, fixo/variável, observação. Excluir com confirmação. |
 | **Relatórios** (`/relatorios`) | Abas: **Calendário** (gasto por dia, intensidade de cor; toque abre o dia), **Entradas x Saídas** (barras por mês ou por dia + saldo), **Mensal** (por categoria, % do total, variação vs. mês anterior, fixos x variáveis). |
-| **Metas** (`/metas`) | Limite mensal por categoria, barra de progresso, quanto resta, média diária disponível. Estados: ok (< 80%), atenção (80–99%), estourou (≥ 100%). |
+| **Metas** (`/metas`) | Limite mensal por categoria, barra de progresso, quanto resta, média diária disponível (ver abaixo). Estados: ok (< 80%), atenção (80–99%), estourou (≥ 100%). |
 | **Ajustes** (`/ajustes`) | Categorias, Recorrentes, Tokens de API, Atalho do iPhone (URL + passos + último registro recebido), Tema, Sair. |
 
-**Botão de olho:** esconde todos os valores (`R$ ••••`), inclusive em gráficos e tooltips. A escolha fica lembrada no aparelho. Com o modo oculto ativo, os valores não podem "piscar" ao carregar a página.
+**Botão de olho:** esconde todos os valores (`R$ ••••`), inclusive em gráficos e tooltips. A escolha fica guardada num **cookie**, lido no servidor: a página já é renderizada com os valores ocultos, sem "piscar" ao carregar. (Não usar `localStorage`, que só é lido no cliente depois da renderização.)
+
+**Mesmo período do mês anterior:** do dia 1 até o dia de hoje no mês atual, comparado com o dia 1 até o mesmo dia do mês anterior. Nos dias 29 a 31, se o mês anterior for mais curto, o período vai até o último dia dele (ex.: em 31/03, compara com 01/02–28/02).
+
+**Média diária disponível (Metas):** quanto resta do limite ÷ dias restantes no mês, **contando hoje** (ex.: no dia 30 de um mês de 30 dias, divide por 1).
 
 **Visual:** limpo, mobile-first (testar em 390 px), respeitando as safe areas do iPhone. No desktop, o conteúdo fica centralizado numa coluna estreita. Tema claro/escuro seguindo o sistema. Verde para entradas, vermelho para saídas.
 
@@ -296,7 +329,10 @@ Moradia = aluguel/condomínio; Contas = luz, água, internet, celular.
 
 - `generateDueRecurring(userId, until)` cria os lançamentos das ocorrências vencidas até `until`, começando depois de `last_generated_on` (ou em `start_date`), respeitando `end_date` e `active`, e atualiza `last_generated_on`.
 - Idempotente via `recurrence_key` único (insert com "on conflict do nothing"), na mesma transação que atualiza `last_generated_on`.
-- É chamado pelo **Vercel Cron** diário (`/api/cron/recurring`, protegido por `CRON_SECRET`) e também quando o app abre (layout autenticado), como garantia.
+- O mecanismo principal é o **Vercel Cron** diário (`/api/cron/recurring`, protegido por `CRON_SECRET`), agendado para a madrugada de São Paulo (ex.: `0 6 * * *` em UTC = 03:00 em São Paulo).
+- Como garantia, também roda quando o app abre (layout autenticado), mas **no máximo uma vez por dia por usuário** e **fora da renderização** (com `after()` do Next.js ou equivalente), para não atrasar a página.
+- "Hoje" e `until` são sempre calculados no fuso **America/Sao_Paulo**, inclusive no cron, que roda em UTC.
+- **Editar uma regra afeta só as ocorrências futuras.** Os lançamentos já gerados e o `last_generated_on` ficam como estão.
 - Os lançamentos gerados têm `source = recurring` e podem ser editados ou excluídos individualmente. Um lançamento excluído não é recriado, porque a geração só olha para ocorrências posteriores à última gerada.
 
 ## 9. Segurança
@@ -305,8 +341,42 @@ Moradia = aluguel/condomínio; Contas = luz, água, internet, celular.
 - Tokens de API: só o hash é salvo. Podem ser revogados.
 - O service worker **não** guarda em cache páginas dinâmicas nem respostas de `/api` (são dados financeiros).
 - Sessão longa (~60 dias), para não precisar logar toda hora no iPhone.
-- Cadastro público desabilitado; usuários são criados por script (`pnpm user:create`).
+- Cadastro público desabilitado; usuários são criados por script (`pnpm user:create`). Conferir na documentação do Better Auth se o `disableSignUp` bloqueia também a criação pelo servidor; se bloquear, o script cria o usuário pelo adapter, usando a função de hash de senha do próprio Better Auth.
+- Nas previews da Vercel, a URL base do Better Auth vem da URL dinâmica da Vercel e/ou os domínios de preview **do projeto** entram em `trustedOrigins` (não liberar `*.vercel.app` inteiro).
 
 ## 10. Fora do escopo (por enquanto)
 
 Web Push, exportação CSV, importação de extrato bancário (OFX), multiusuário com convite. Estão no backlog do board.
+
+## 11. Decisões
+
+Registro das decisões tomadas antes do início da implementação (10/12/2026). As seções acima já estão atualizadas; aqui fica o resumo.
+
+### Ambiente
+- Produção na Vercel com **Node 24 LTS**: `engines.node: "24.x"` e `packageManager: "pnpm@12.28.0"`. Localmente pode rodar Node 26; se causar problema, troca para 24. (§2)
+
+### Apple Pay
+- **Valor negativo** (estorno) é rejeitado, com a `message` `↩️ Estorno/valor negativo não registrado: <valor>`. O sinal de menos deixou de ser ignorado. (§5.2, §5.4)
+- **Moeda estrangeira** é rejeitada, com a `message` `🌎 Compra em moeda estrangeira não registrada: <valor>. Lance manualmente em R$.` (§5.2, §5.4)
+- **Duplicidade:** janela de 3 minutos contada pelo `created_at`. Duas compras iguais no mesmo lugar em menos de 3 minutos virarem uma é aceitável; o "ℹ️ Já registrado" avisa. (§5.2)
+- **Normalização:** alguns prefixos viram dica de categoria antes de serem removidos (ex.: `ifd*` → `food`); sufixos societários só saem do fim do nome. Nomes colados (`padariasaojose`) ficam sem categoria na primeira vez, e o histórico resolve depois. (§5.3, §5.5)
+- **Palavras-chave:** `99` sozinho saiu; entram `99app`, `99 pop`, `99 taxi`. `cafe`, `pet`, `metro` e `shell` ganham testes. A lista será ajustada com dados reais. (§5.5)
+- **Sem internet na hora da compra:** a compra não é registrada. Limitação aceita, documentada no guia do Atalho (#18). (§5.1)
+- **Teto de R$ 100.000,00** só no Apple Pay. Lançamento manual só precisa ser > 0. (§3.1, §5.4)
+
+### Recorrentes
+- Editar uma regra afeta só ocorrências futuras; lançamentos já gerados e `last_generated_on` não mudam. (§8)
+- A geração ao abrir o app roda no máximo uma vez por dia por usuário, fora da renderização (`after()` ou equivalente). O cron diário é o mecanismo principal. (§8)
+- "Hoje" e `until` sempre no fuso America/Sao_Paulo, inclusive no cron (que roda em UTC). O cron é agendado para a madrugada de São Paulo. (§3.2, §8)
+
+### Infra e autenticação
+- Previews e desenvolvimento local usam a branch `dev` do Neon; só Production usa a `main`. (§2)
+- `BETTER_AUTH_URL` nas previews: URL dinâmica da Vercel e/ou `trustedOrigins` com os domínios de preview do projeto. (§2, §9)
+- `user:create`: conferir na documentação; se o `disableSignUp` bloquear, criar pelo adapter com o hash de senha do Better Auth. (§9)
+- Funções da Vercel na região `gru1` (São Paulo), igual ao banco. (§2; ver #3)
+- Serwist: conferir a compatibilidade com Turbopack na #7. Se complicar, um service worker manual em `public/` serve, já que só assets estáticos vão para o cache. (§2)
+
+### Interface
+- Botão de olho: preferência em **cookie**, lida no servidor, para não piscar (antes era `localStorage`). (§6; ver #6)
+- "Mesmo período do mês anterior": nos dias 29 a 31, limitado ao último dia do mês anterior. (§6)
+- Média diária disponível das metas conta o dia de hoje. (§6)
