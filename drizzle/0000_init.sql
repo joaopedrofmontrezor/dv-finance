@@ -1,0 +1,2 @@
+-- Migração inicial vazia (#2): valida o fluxo do drizzle-kit e cria a tabela de controle
+-- drizzle.__drizzle_migrations. As tabelas do app entram nas próximas migrações.
