@@ -68,10 +68,13 @@ Closes #<n>
 |---|---|
 | `pnpm dev` | servidor local |
 | `pnpm build` | build de produção |
+| `pnpm start` | sobe o build de produção |
 | `pnpm lint` | ESLint |
-| `pnpm typecheck` | `tsc --noEmit` |
+| `pnpm typecheck` | `next typegen` + `tsc --noEmit` |
 | `pnpm test` | Vitest |
+| `pnpm test:watch` | Vitest em modo watch |
 | `pnpm format` | Prettier |
+| `pnpm format:check` | Prettier sem alterar arquivos (só confere) |
 | `pnpm db:generate` | gera migração a partir do schema |
 | `pnpm db:migrate` | aplica migrações |
 | `pnpm db:studio` | Drizzle Studio |
@@ -99,6 +102,7 @@ Closes #<n>
 - **Datas:** helpers em `src/lib/dates.ts`, fuso `America/Sao_Paulo`, semana começando na segunda.
 - **UI:** componentes do shadcn/ui em `src/components/ui` (evite editar à mão); ícones `lucide-react`; toasts `sonner`.
 - **Testes:** Vitest, arquivo `*.test.ts` ao lado do código testado.
+- **Next.js:** antes de usar qualquer API do Next, leia o guia correspondente em `node_modules/next/dist/docs/`, que acompanha a versão instalada. Essa versão pode ter mudanças incompatíveis com o que você já conhece. Respeite os avisos de depreciação.
 - Quando houver dúvida sobre a API de uma biblioteca (Next.js, Better Auth, Drizzle, Serwist, shadcn/ui), **consulte a documentação atual** em vez de supor. As versões mudam.
 
 ## Estrutura de pastas
