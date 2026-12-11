@@ -14,6 +14,7 @@ import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import type { CategoryOptionsByType } from "@/features/categories/queries";
 
 import type { TransactionListItem } from "../queries";
+import { keyboardFrame } from "./keyboard-frame";
 import { TransactionForm } from "./transaction-form";
 import { useVisualViewport } from "./use-visual-viewport";
 
@@ -34,9 +35,6 @@ export function useTransactionDrawer(): DrawerApi {
   }
   return api;
 }
-
-/** Espaço livre acima do drawer, para ele não encostar no topo da tela. */
-const TOP_GAP_PX = 16;
 
 /**
  * Um só drawer de lançamento para o app: o **+** da barra inferior abre em
@@ -71,16 +69,18 @@ export function TransactionDrawerProvider({
 
   const api = useMemo(() => ({ openCreate, openEdit }), [openCreate, openEdit]);
 
-  // Com o teclado aberto, o drawer sobe junto e encolhe para caber na área
-  // visível: o cabeçalho (com o Salvar) nunca fica escondido.
-  const viewportStyle: React.CSSProperties | undefined =
-    viewport && viewport.keyboardInset > 0
-      ? {
-          bottom: viewport.keyboardInset,
-          maxHeight: viewport.height - TOP_GAP_PX,
-          paddingBottom: 0,
-        }
-      : undefined;
+  // Com o teclado aberto, o drawer fica preso ao topo da área visível e ocupa
+  // toda a altura dela: o valor aparece no topo, o cabeçalho (com o Salvar)
+  // nunca some e o formulário rola dentro de uma altura definida.
+  const frame = viewport ? keyboardFrame(viewport) : null;
+  const viewportStyle: React.CSSProperties | undefined = frame
+    ? {
+        top: frame.top,
+        bottom: "auto",
+        height: frame.height,
+        maxHeight: frame.height,
+      }
+    : undefined;
 
   return (
     <DrawerContext value={api}>
@@ -94,7 +94,12 @@ export function TransactionDrawerProvider({
           onOpenAutoFocus={(event) => {
             event.preventDefault();
             // Novo lançamento: foco no valor. Na edição, nada de teclado.
-            if (!transaction) amountInputRef.current?.focus();
+            // O foco tem de ser síncrono (senão o iOS não abre o teclado), mas
+            // o sheet ainda está fora da tela, no começo da animação: sem o
+            // `preventScroll`, o iOS desloca a tela atrás do campo.
+            if (!transaction) {
+              amountInputRef.current?.focus({ preventScroll: true });
+            }
           }}
           className="mx-auto max-h-[calc(100dvh-env(safe-area-inset-top)-1rem)] w-full max-w-md gap-0 rounded-t-2xl p-0 md:border-x"
         >
