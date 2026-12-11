@@ -10,9 +10,13 @@ describe("isPublicPath", () => {
     "/api/transactions/apple-pay",
     "/api/cron/recurring",
     "/api/health",
+    // Arquivos do PWA: o iOS pode buscá-los sem cookie.
     "/manifest.webmanifest",
     "/sw.js",
-    "/icons/icon-192.png",
+    "/offline.html",
+    "/icon/192",
+    "/icon/512",
+    "/apple-icon",
   ])("%s é público", (pathname) => {
     expect(isPublicPath(pathname)).toBe(true);
   });
@@ -28,6 +32,12 @@ describe("isPublicPath", () => {
     "/api/transactions",
     "/api/transactions/apple-pay-x",
     "/api/outra-rota",
+    "/manifest.webmanifest.bak",
+    "/sw.js.map",
+    "/offline",
+    "/icons",
+    "/iconx",
+    "/apple-icon-falso",
   ])("%s exige sessão", (pathname) => {
     expect(isPublicPath(pathname)).toBe(false);
   });

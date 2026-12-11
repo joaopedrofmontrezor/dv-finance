@@ -35,7 +35,7 @@ DV Finance é um app pessoal de finanças, instalado no iPhone como PWA. A ideia
 | Autenticação | Better Auth (e-mail + senha, adapter Drizzle) |
 | Validação | Zod |
 | Datas | date-fns + @date-fns/tz, locale pt-BR |
-| PWA | Web App Manifest + service worker com Serwist (ou service worker manual em `public/`, ver abaixo) |
+| PWA | Web App Manifest (`src/app/manifest.ts`) + service worker manual em `public/sw.js`, sem Serwist (ver abaixo) |
 | Testes | Vitest |
 | Deploy | Vercel (deploy automático da `main`; previews por PR) + Vercel Cron. Funções na região **`gru1`** (São Paulo), perto do banco (`"regions": ["gru1"]` no `vercel.json`) |
 
@@ -43,7 +43,7 @@ DV Finance é um app pessoal de finanças, instalado no iPhone como PWA. A ideia
 
 **Node local:** o desenvolvimento pode rodar em Node mais novo (hoje, 26). Se aparecer incompatibilidade, a referência é o Node 24 da produção.
 
-**Service worker:** na #7, conferir a compatibilidade atual do Serwist com o Turbopack. Se for complicado, um service worker manual e simples em `public/` é aceitável, porque só guardamos em cache assets estáticos (§9).
+**Service worker:** manual, em `public/sw.js`, sem Serwist (decidido na #7). O `@serwist/next` só funciona com webpack, e o suporte ao Turbopack (`@serwist/turbopack`) ainda é experimental e traria duas dependências (`@serwist/turbopack` e `esbuild`). Como só assets estáticos vão para o cache (§9), um arquivo pequeno, sem dependências e testado (`src/lib/service-worker.test.ts`) resolve: navegações vão sempre à rede e, sem conexão, mostram `public/offline.html`; só `/_next/static/*` usa cache-first; `/api`, dados RSC e Server Actions não são interceptados. Ao mudar o `sw.js` ou o `offline.html`, suba o `CACHE_VERSION`.
 
 ### Variáveis de ambiente
 
@@ -375,7 +375,7 @@ Registro das decisões tomadas antes do início da implementação (10/12/2026).
 - `BETTER_AUTH_URL` nas previews: URL dinâmica da Vercel e/ou `trustedOrigins` com os domínios de preview do projeto. (§2, §9)
 - `user:create`: conferir na documentação; se o `disableSignUp` bloquear, criar pelo adapter com o hash de senha do Better Auth. (§9)
 - Funções da Vercel na região `gru1` (São Paulo), igual ao banco. (§2; ver #3)
-- Serwist: conferir a compatibilidade com Turbopack na #7. Se complicar, um service worker manual em `public/` serve, já que só assets estáticos vão para o cache. (§2)
+- Service worker manual em `public/sw.js`, sem Serwist (#7): o `@serwist/next` depende de webpack e o `@serwist/turbopack` ainda é experimental e traria dependências novas. Como só assets estáticos vão para o cache, o SW manual é mais simples e fica coberto por testes. (§2)
 
 ### Interface
 - Botão de olho: preferência em **cookie**, lida no servidor, para não piscar (antes era `localStorage`). (§6; ver #6)
