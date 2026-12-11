@@ -61,7 +61,7 @@ A partir daí o fluxo é automático: push em branch → Preview; merge na `main
 | `DATABASE_URL`                 | Neon `main`, com pooler                       | Neon `dev`, com pooler                 | Neon `dev`, com pooler  |
 | `DATABASE_URL_UNPOOLED`        | Neon `main`, direta                           | Neon `dev`, direta                     | Neon `dev`, direta      |
 | `BETTER_AUTH_SECRET`           | segredo de Production                         | segredo de Preview/Dev                 | segredo de Preview/Dev  |
-| `BETTER_AUTH_URL`              | `https://<app>.vercel.app`                    | não cadastrar (definido na #4, abaixo) | `http://localhost:3000` |
+| `BETTER_AUTH_URL`              | `https://<app>.vercel.app`                    | não cadastrar (ver [Better Auth nas previews](#better-auth-nas-previews)) | `http://localhost:3000` |
 | `CRON_SECRET`                  | segredo de Production                         | segredo de Preview/Dev                 | segredo de Preview/Dev  |
 | `ENABLE_EXPERIMENTAL_COREPACK` | `1`                                           | `1`                                    | `1`                     |
 
@@ -131,15 +131,57 @@ O banco está em `aws-sa-east-1` (São Paulo) e as funções em `gru1` (São Pau
 - Para conferir: no log do build, o `pnpm install` termina com `Done in …s using pnpm v12.28.0`.
 - Se o install falhar com `Cannot find matching keyid`, veja o erro "Corepack cannot find matching keyid" na documentação da Vercel.
 
-## Better Auth nas previews (configurado na #4)
+## Better Auth nas previews
 
-Nas previews, cada deploy tem uma URL diferente, então não dá para fixar `BETTER_AUTH_URL`. A direção decidida (SPEC §2, §9, §11):
+Nas previews, cada deploy tem uma URL diferente, então não dá para fixar `BETTER_AUTH_URL`. A URL base é decidida em `src/lib/auth-url.ts` (SPEC §2, §9, §11):
 
-- a URL base vem das variáveis de sistema da Vercel: `VERCEL_BRANCH_URL` (estável por branch) ou `VERCEL_URL` (por deploy);
-- e/ou os domínios de preview **deste projeto** (`dv-finance-*-<time>.vercel.app`, `dv-finance-git-*-<time>.vercel.app`) entram em `trustedOrigins`;
-- **nunca** liberar `*.vercel.app` inteiro, porque qualquer projeto de qualquer pessoa usa esse domínio.
+| Ambiente           | URL base do Better Auth                                                                 |
+| ------------------ | --------------------------------------------------------------------------------------- |
+| Production / local | `BETTER_AUTH_URL`, fixa                                                                 |
+| Preview            | o host da requisição, **só se** for `VERCEL_BRANCH_URL` ou `VERCEL_URL` daquele deploy |
 
-Em Production, `BETTER_AUTH_URL` é a URL fixa de produção (tabela acima).
+- Nas previews, o Better Auth usa o `baseURL` dinâmico (`allowedHosts`) com exatamente esses dois hosts, que também passam a ser as únicas origens confiáveis (`trustedOrigins`). Qualquer outro host cai no `fallback` (a URL da branch).
+- **Nunca** se libera `*.vercel.app` inteiro, porque qualquer projeto de qualquer pessoa usa esse domínio. Há um teste garantindo isso.
+- Depende das _System Environment Variables_ ligadas (passo 5 da primeira configuração).
+- O preview usa o banco `dev`: o login é o mesmo usuário que você criou localmente.
+
+## Criando o usuário em Production
+
+O cadastro público é desabilitado (a API recusa `sign-up`). O usuário é criado pelo script `pnpm user:create`, que por padrão usa o `.env.local` (Neon `dev`). Para Production, ele lê as variáveis de um **arquivo temporário** passado em `--env-file`.
+
+Use o nome `.env.prod-admin`: o Next.js **não** carrega esse arquivo sozinho (ele só lê `.env`, `.env.local`, `.env.<ambiente>` e `.env.<ambiente>.local`), então um `pnpm dev` ou `pnpm build` local nunca aponta para Production por acidente. Não use `.env.production.local`, que o `next build` carrega. O `.gitignore` já ignora qualquer `.env*`.
+
+1. **Confira que a migração está em Production:** o deploy da `main` com a migração das tabelas de autenticação terminou com sucesso.
+2. **Pegue a connection string de Production** no console do Neon: branch `main` → _Connect_ → versão **com pooler** (host com `-pooler`). Na Vercel ela está marcada como _Sensitive_ e não aparece mais.
+3. **Crie o arquivo `.env.prod-admin`** na raiz do projeto, só com o necessário:
+
+   ```bash
+   # Temporário: apague logo depois de usar.
+   DATABASE_URL=postgresql://...-pooler.sa-east-1.aws.neon.tech/neondb?sslmode=require
+   ```
+
+   O script não precisa do `BETTER_AUTH_SECRET`: ele só gera o hash da senha e grava pelo adapter do Better Auth. Assim o segredo de Production não sai da Vercel. (Um aviso do Better Auth sobre a URL base ausente pode aparecer; pode ignorar.)
+
+4. **Rode o script:**
+
+   ```bash
+   pnpm user:create --env-file .env.prod-admin
+   ```
+
+   Ele pede nome, e-mail e senha (a senha não aparece na tela) e, antes de gravar, mostra o **host do banco** (sem usuário nem senha), o nome e o e-mail, e pede confirmação (`s/N`). **Confira se o host é o da branch `main`** (o endpoint `ep-...` de Production, diferente do `.env.local`). Qualquer resposta diferente de `s` cancela sem gravar nada.
+
+   As variáveis do arquivo têm prioridade sobre as que estiverem definidas no terminal. Se o arquivo não existir, o próprio Node para com `node: .env.prod-admin: not found`.
+
+5. **Confira o login em Production:** abra `https://<app>.vercel.app`, você deve ser levado para `/login`. Entre com o e-mail e a senha recém-criados e confirme que a tela inicial mostra "Olá, <nome>!".
+6. **Apague o arquivo:**
+
+   ```bash
+   rm .env.prod-admin
+   ```
+
+   E confira que não sobrou nada: `git status` não deve mostrar o arquivo (ele é ignorado), e `ls -a | grep prod-admin` não deve listar nada.
+
+Se o script disser que o e-mail já existe, o usuário já foi criado antes: não há nada a fazer (a troca de senha não faz parte deste script).
 
 ## Critérios de aceite
 
