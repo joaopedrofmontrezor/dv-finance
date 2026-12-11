@@ -131,6 +131,11 @@
   body {
     @apply bg-background text-foreground;
   }
+  /* Sem o "elástico" ao rolar além do fim da página, como num app nativo. */
+  html,
+  body {
+    overscroll-behavior: none;
+  }
 }
 
 /*

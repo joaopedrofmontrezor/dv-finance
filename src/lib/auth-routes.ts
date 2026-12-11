@@ -3,8 +3,10 @@ export const LOGIN_PATH = "/login";
 /**
  * Caminhos que não exigem sessão (o caminho e tudo abaixo dele).
  * As rotas de API externas têm autenticação própria: token de API, `CRON_SECRET`.
- * Os arquivos do PWA entram aqui (#7); imagens e outros estáticos já ficam fora do
- * `matcher` do `src/proxy.ts`.
+ * Os arquivos do PWA também: o iOS e o service worker podem buscá-los sem o cookie
+ * de sessão, e um redirect para o login quebraria a instalação (ou iria para o
+ * cache no lugar da página offline). Imagens com extensão e outros estáticos já
+ * ficam fora do `matcher` do `src/proxy.ts`.
  */
 const PUBLIC_PATHS = [
   LOGIN_PATH,
@@ -14,7 +16,10 @@ const PUBLIC_PATHS = [
   "/api/health",
   "/manifest.webmanifest",
   "/sw.js",
-  "/icons",
+  "/offline.html",
+  // Ícones gerados (`src/app/icon.tsx`, `src/app/apple-icon.tsx`), sem extensão.
+  "/icon",
+  "/apple-icon",
 ];
 
 export function isPublicPath(pathname: string): boolean {
