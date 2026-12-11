@@ -8,28 +8,20 @@
  *
  * O `disableSignUp` do Better Auth também recusa o `auth.api.signUpEmail` no servidor,
  * então o usuário é criado pelo adapter interno, com o hash de senha do próprio Better Auth.
+ *
+ * Em seguida cria as categorias padrão do usuário (SPEC §7).
  */
-import { existsSync, readFileSync } from "node:fs";
 import { stdin, stdout } from "node:process";
 import { createInterface } from "node:readline/promises";
-import { parseEnv } from "node:util";
 
-import { describeDatabaseUrl, parseEnvFileArg } from "@/features/auth/cli";
+import { parseEnvFileArg } from "@/features/auth/cli";
 import { createUserSchema } from "@/features/auth/schemas";
+
+import { applyEnvFile } from "./lib/env-file";
 
 async function main() {
   const envFile = parseEnvFileArg(process.argv.slice(2));
-  if (!existsSync(envFile)) {
-    throw new Error(`Arquivo ${envFile} não encontrado.`);
-  }
-
-  // Aplica o arquivo por cima do ambiente do shell (o `process.loadEnvFile` não
-  // sobrescreve variáveis já definidas): o banco é sempre o do arquivo escolhido.
-  Object.assign(process.env, parseEnv(readFileSync(envFile, "utf8")));
-
-  const databaseUrl = process.env.DATABASE_URL;
-  if (!databaseUrl) throw new Error(`DATABASE_URL não definida em ${envFile}.`);
-  const databaseTarget = describeDatabaseUrl(databaseUrl);
+  const databaseTarget = applyEnvFile(envFile);
 
   if (!stdin.isTTY) {
     throw new Error(
@@ -68,6 +60,8 @@ async function main() {
   // Importa só agora: o pool do banco lê `DATABASE_URL` na importação.
   const { auth } = await import("@/lib/auth");
   const { db } = await import("@/lib/db");
+  const { ensureDefaultCategories } =
+    await import("@/features/categories/seed");
 
   try {
     const ctx = await auth.$context;
@@ -97,6 +91,19 @@ async function main() {
     }
 
     console.log(`\nUsuário criado: ${user.email} (id ${user.id}).`);
+
+    // O usuário já consegue logar; se o seed falhar, não desfaz: basta rodá-lo
+    // de novo, que é idempotente.
+    try {
+      const inserted = await ensureDefaultCategories(user.id);
+      console.log(`Categorias padrão criadas: ${inserted}.`);
+    } catch (error) {
+      console.error(
+        `\nAviso: as categorias padrão não foram criadas (${error instanceof Error ? error.message : error}).` +
+          `\nRode \`pnpm categories:seed --env-file ${envFile}\` para criá-las.`,
+      );
+      process.exitCode = 1;
+    }
   } finally {
     await db.$client.end();
   }

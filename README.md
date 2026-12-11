@@ -19,21 +19,22 @@ pnpm dev                     # http://localhost:3000
 
 ## Comandos
 
-| Comando             | Uso                                   |
-| ------------------- | ------------------------------------- |
-| `pnpm dev`          | servidor local                        |
-| `pnpm build`        | build de produção                     |
-| `pnpm start`        | sobe o build de produção              |
-| `pnpm lint`         | ESLint                                |
-| `pnpm typecheck`    | checagem de tipos (`tsc --noEmit`)    |
-| `pnpm test`         | testes (Vitest)                       |
-| `pnpm test:watch`   | testes em modo watch                  |
-| `pnpm format`       | formata o código com Prettier         |
-| `pnpm format:check` | confere a formatação sem alterar nada |
-| `pnpm db:generate`  | gera migração a partir do schema      |
-| `pnpm db:migrate`   | aplica as migrações pendentes         |
-| `pnpm db:studio`    | abre o Drizzle Studio                 |
-| `pnpm user:create`  | cria um usuário (pede os dados)       |
+| Comando                | Uso                                   |
+| ---------------------- | ------------------------------------- |
+| `pnpm dev`             | servidor local                        |
+| `pnpm build`           | build de produção                     |
+| `pnpm start`           | sobe o build de produção              |
+| `pnpm lint`            | ESLint                                |
+| `pnpm typecheck`       | checagem de tipos (`tsc --noEmit`)    |
+| `pnpm test`            | testes (Vitest)                       |
+| `pnpm test:watch`      | testes em modo watch                  |
+| `pnpm format`          | formata o código com Prettier         |
+| `pnpm format:check`    | confere a formatação sem alterar nada |
+| `pnpm db:generate`     | gera migração a partir do schema      |
+| `pnpm db:migrate`      | aplica as migrações pendentes         |
+| `pnpm db:studio`       | abre o Drizzle Studio                 |
+| `pnpm user:create`     | cria um usuário (pede os dados)       |
+| `pnpm categories:seed` | cria as categorias padrão que faltam  |
 
 ## Banco de dados
 
@@ -61,6 +62,8 @@ Para conferir a conexão, com o `pnpm dev` rodando: `GET /api/health` responde `
 pnpm db:migrate     # cria as tabelas de autenticação na branch `dev`
 pnpm user:create    # pede nome, e-mail e senha; usa o .env.local
 ```
+
+O `user:create` também cria as categorias padrão do usuário. Para quem já existia antes delas, rode `pnpm categories:seed` (idempotente: só cria as que faltam).
 
 O `.env.local` precisa de `BETTER_AUTH_SECRET` e `BETTER_AUTH_URL=http://localhost:3000`. Para criar o usuário em Production, veja [`docs/DEPLOY.md`](docs/DEPLOY.md#criando-o-usuário-em-production).
 
