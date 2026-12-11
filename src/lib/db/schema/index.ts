@@ -1,3 +1,3 @@
 // Barrel do schema do Drizzle: um arquivo por domínio (ex.: `./categories`),
 // reexportado aqui. As tabelas entram nas issues que as criam.
-export {};
+export * from "./auth";
