@@ -183,6 +183,18 @@ Use o nome `.env.prod-admin`: o Next.js **não** carrega esse arquivo sozinho (e
 
 Se o script disser que o e-mail já existe, o usuário já foi criado antes: não há nada a fazer (a troca de senha não faz parte deste script).
 
+O script também cria as **categorias padrão** do usuário (SPEC §7) e mostra quantas foram criadas.
+
+## Categorias padrão para usuários que já existiam
+
+Usuários criados antes da issue #8 não têm as categorias padrão. Depois que o deploy da `main` com a migração `0002_categories` terminar, rode o seed em Production, com o mesmo arquivo temporário `.env.prod-admin` da seção anterior:
+
+```bash
+pnpm categories:seed --env-file .env.prod-admin
+```
+
+Ele mostra o **host do banco** e quantos usuários existem, e pede confirmação (`s/N`). Para cada usuário, só cria as categorias que faltam: rodar de novo não duplica nada (a segunda execução mostra `0 categoria(s) inserida(s)`), e categorias arquivadas não são recriadas. Apague o `.env.prod-admin` no fim.
+
 ## Critérios de aceite
 
 - [ ] Merge na `main` gera um deploy de Production automático (_Deployments_ mostra o commit do merge, ambiente Production).

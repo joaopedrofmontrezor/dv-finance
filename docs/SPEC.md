@@ -86,15 +86,17 @@ Tabelas do Better Auth (`user`, `session`, `account`, `verification`) são gerad
 |---|---|---|
 | id | uuid pk | |
 | user_id | text fk → user | |
-| name | text | |
-| type | text | `income` \| `expense` |
-| icon | text | nome do ícone lucide |
-| color | text | cor da paleta do app |
+| name | text | gravado sem espaços nas pontas e nunca vazio (check no banco) |
+| type | text | `income` \| `expense` (check no banco) |
+| icon | text | nome do ícone lucide, em kebab-case (ex.: `shopping-cart`) |
+| color | text | token da paleta do app (ex.: `orange`), não um código de cor; as classes de cada token ficam em `src/features/categories/colors.ts` |
 | key | text null | slug estável das categorias padrão (ex.: `food`), usado pelas regras de categorização mesmo se o usuário renomear |
 | archived_at | timestamptz null | categorias usadas não são excluídas, são arquivadas |
 | created_at | timestamptz | |
 
-Único: (`user_id`, `type`, `name`) entre as não arquivadas.
+Únicos:
+- (`user_id`, `type`, `lower(name)`) entre as não arquivadas: o nome não se repete no mesmo tipo, ignorando maiúsculas.
+- (`user_id`, `key`) quando `key` não é nulo, inclusive entre as arquivadas: é o que torna o seed das categorias padrão idempotente (§7).
 
 ### `transactions`
 | Coluna | Tipo | Notas |
@@ -294,7 +296,9 @@ Navegação mobile-first. **Barra inferior:** Início · Extrato · **[+]** · R
 
 ## 7. Categorias padrão
 
-Criadas automaticamente para cada novo usuário (seed idempotente).
+Criadas automaticamente para cada novo usuário pelo `pnpm user:create`, com `ensureDefaultCategories` (seed idempotente: só insere as que faltam e não recria as arquivadas). Para usuários que já existiam: `pnpm categories:seed`.
+
+Nas listas, a ordem é alfabética em pt-BR, com as categorias "Outros" (`other_expense`, `other_income`) no fim.
 
 **Saídas**
 | key | Nome | Ícone (lucide) |
@@ -381,3 +385,8 @@ Registro das decisões tomadas antes do início da implementação (10/12/2026).
 - Botão de olho: preferência em **cookie**, lida no servidor, para não piscar (antes era `localStorage`). (§6; ver #6)
 - "Mesmo período do mês anterior": nos dias 29 a 31, limitado ao último dia do mês anterior. (§6)
 - Média diária disponível das metas conta o dia de hoje. (§6)
+
+### Categorias
+- Nome único por usuário e tipo entre as ativas, **ignorando maiúsculas** (`lower(name)` no índice), e gravado sem espaços nas pontas (check no banco). (§4; ver #8)
+- `color` guarda um **token da paleta** (ex.: `orange`), não um hex: a cor acompanha o tema claro/escuro. `icon` guarda o nome lucide; ícone ou cor desconhecidos caem numa etiqueta cinza. (§4; ver #8)
+- Listas em ordem alfabética pt-BR, com "Outros" no fim. (§7; ver #8)
