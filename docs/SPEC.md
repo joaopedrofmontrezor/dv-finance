@@ -68,6 +68,7 @@ DV Finance é um app pessoal de finanças, instalado no iPhone como PWA. A ideia
 - Persistir como `timestamptz`. Os limites de dia, semana, mês e ano são calculados no fuso de São Paulo.
 - "Hoje" é sempre o dia em São Paulo, mesmo quando o código roda em UTC (Vercel, cron).
 - A semana começa na **segunda-feira**.
+- **Lançamento manual** informa só o dia: se for hoje, grava o momento atual; se for outro dia, grava 12:00 de São Paulo. Na edição, se o dia não mudou, o horário original fica (ex.: a hora de uma compra do Apple Pay).
 - Toda lógica de período fica em `src/lib/dates.ts`, com testes.
 
 ### 3.3 Classificação dos lançamentos
@@ -105,9 +106,9 @@ Tabelas do Better Auth (`user`, `session`, `account`, `verification`) são gerad
 | user_id | text fk | |
 | type | text | `income` \| `expense` |
 | amount_cents | integer | > 0 |
-| description | text | manual: digitada; Apple Pay: nome do estabelecimento |
+| description | text | manual: digitada ou, se vazia, o nome da categoria (só é obrigatória sem categoria); Apple Pay: nome do estabelecimento. Até 100 caracteres, sem espaços nas pontas e nunca vazia (check no banco) |
 | category_id | uuid null fk | null = "A categorizar" |
-| nature | text null | `fixed` \| `variable` (só saídas) |
+| nature | text null | `fixed` \| `variable`: obrigatório nas saídas e nulo nas entradas (check no banco) |
 | occurred_at | timestamptz | |
 | source | text | `manual` \| `apple_pay` \| `recurring` |
 | merchant_raw | text null | nome como veio do Apple Pay |
@@ -281,7 +282,7 @@ Navegação mobile-first. **Barra inferior:** Início · Extrato · **[+]** · R
 | **Login** | E-mail e senha. Sem cadastro público. |
 | **Início** (`/`) | Entradas, saídas e saldo do mês; comparação dos gastos com o mesmo período do mês anterior (ver abaixo); top categorias; metas em atenção; contador "A categorizar"; últimos lançamentos. |
 | **Extrato** (`/extrato`) | Seletor de período (Dia / Semana / Mês / Ano / Personalizado) com setas ‹ ›, estado na URL; resumo do período; lista agrupada por dia com total diário; filtros (tipo, categoria, fixo/variável, sem categoria) e busca. |
-| **Novo/editar lançamento** (drawer do **+**) | Saída/Entrada, valor (teclado numérico), descrição, categoria (grade de ícones), data, fixo/variável, observação. Excluir com confirmação. |
+| **Novo/editar lançamento** (drawer do **+**) | Saída/Entrada; nesta ordem: valor (teclado numérico, com foco), categoria (grade de ícones), descrição (opcional com categoria), data (atalhos Hoje e Ontem + outra data), fixo/variável (só saída, padrão Variável), observação. **Salvar** no cabeçalho do drawer, sempre visível com o teclado aberto. Excluir com confirmação. |
 | **Relatórios** (`/relatorios`) | Abas: **Calendário** (gasto por dia, intensidade de cor; toque abre o dia), **Entradas x Saídas** (barras por mês ou por dia + saldo), **Mensal** (por categoria, % do total, variação vs. mês anterior, fixos x variáveis). |
 | **Metas** (`/metas`) | Limite mensal por categoria, barra de progresso, quanto resta, média diária disponível (ver abaixo). Estados: ok (< 80%), atenção (80–99%), estourou (≥ 100%). |
 | **Ajustes** (`/ajustes`) | Categorias, Recorrentes, Tokens de API, Atalho do iPhone (URL + passos + último registro recebido), Tema, Sair. |
@@ -385,6 +386,11 @@ Registro das decisões tomadas antes do início da implementação (10/12/2026).
 - Botão de olho: preferência em **cookie**, lida no servidor, para não piscar (antes era `localStorage`). (§6; ver #6)
 - "Mesmo período do mês anterior": nos dias 29 a 31, limitado ao último dia do mês anterior. (§6)
 - Média diária disponível das metas conta o dia de hoje. (§6)
+
+### Lançamentos
+- Descrição opcional no lançamento manual: vazia, grava o nome da categoria. Só é obrigatória quando não há categoria ("A categorizar"). Até 100 caracteres. (§4; ver #9)
+- `occurred_at` do lançamento manual: hoje = agora; outro dia = 12:00 de São Paulo; na edição, o dia sem mudança mantém o horário. (§3.2; ver #9)
+- Fixo/variável obrigatório em saída, padrão "Variável". (§4; ver #9)
 
 ### Categorias
 - Nome único por usuário e tipo entre as ativas, **ignorando maiúsculas** (`lower(name)` no índice), e gravado sem espaços nas pontas (check no banco). (§4; ver #8)

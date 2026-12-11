@@ -86,7 +86,9 @@ describe("digitsToCents", () => {
   });
 
   it(`ignora dígitos além de ${MONEY_INPUT_MAX_DIGITS}`, () => {
-    expect(digitsToCents("999.999.999,991")).toBe(99999999999);
+    expect(digitsToCents("9.999.999,99")).toBe(999999999);
+    expect(digitsToCents("9.999.999,991")).toBe(999999999);
+    expect(digitsToCents("12.345.678,90")).toBe(123456789);
     expect(Number.isSafeInteger(digitsToCents("9".repeat(30)))).toBe(true);
   });
 });

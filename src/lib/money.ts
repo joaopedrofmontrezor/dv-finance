@@ -6,8 +6,11 @@
 /** O que aparece no lugar de qualquer valor com o botão de olho ativo. */
 export const HIDDEN_MONEY = "R$ ••••";
 
-/** Máximo de dígitos no campo de valor: R$ 999.999.999,99. */
-export const MONEY_INPUT_MAX_DIGITS = 11;
+/**
+ * Máximo de dígitos no campo de valor: R$ 9.999.999,99. Cabe com folga na
+ * coluna `amount_cents` (`integer` do Postgres, até R$ 21.474.836,47).
+ */
+export const MONEY_INPUT_MAX_DIGITS = 9;
 
 const brl = new Intl.NumberFormat("pt-BR", {
   style: "currency",
