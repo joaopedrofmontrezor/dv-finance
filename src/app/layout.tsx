@@ -4,6 +4,7 @@ import { Geist, Geist_Mono } from "next/font/google";
 import { ServiceWorkerRegister } from "@/components/service-worker-register";
 import { ThemeChromeSync } from "@/components/theme-chrome-sync";
 import { ThemeProvider } from "@/components/theme-provider";
+import { Toaster } from "@/components/ui/sonner";
 import { getThemeChromeScript } from "@/lib/theme-chrome";
 
 import "./globals.css";
@@ -55,6 +56,12 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <ThemeProvider>
           <ThemeChromeSync />
           {children}
+          {/* No topo: embaixo ficam a barra inferior e o teclado. */}
+          <Toaster
+            position="top-center"
+            offset={{ top: "calc(env(safe-area-inset-top) + 0.75rem)" }}
+            mobileOffset={{ top: "calc(env(safe-area-inset-top) + 0.75rem)" }}
+          />
         </ThemeProvider>
         <ServiceWorkerRegister />
       </body>
