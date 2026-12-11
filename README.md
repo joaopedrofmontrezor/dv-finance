@@ -51,3 +51,7 @@ Postgres no [Neon](https://neon.tech) com [Drizzle ORM](https://orm.drizzle.team
 **Fluxo de migrações:** altere o schema, rode `pnpm db:generate`, revise o SQL gerado em `drizzle/` e aplique com `pnpm db:migrate`. Não use `drizzle-kit push` e nunca edite uma migração que já foi mergeada.
 
 Para conferir a conexão, com o `pnpm dev` rodando: `GET /api/health` responde `{ "ok": true }`.
+
+## Deploy
+
+Vercel com deploy contínuo (merge na `main` → Production; PRs → Preview), funções em `gru1` (São Paulo) e migrações aplicadas no build. Configuração, variáveis por ambiente e checklist em [`docs/DEPLOY.md`](docs/DEPLOY.md).
