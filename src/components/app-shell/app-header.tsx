@@ -3,7 +3,9 @@
 import { Settings } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { Suspense } from "react";
 
+import { HideValuesButton } from "@/components/app-shell/hide-values-button";
 import { getActiveScreen, getScreenTitle } from "@/components/app-shell/nav";
 import { cn } from "@/lib/utils";
 
@@ -19,8 +21,10 @@ export function AppHeader() {
         </h1>
 
         <div className="-mr-2 flex items-center">
-          {/* Espaço do botão de olho (#6). */}
-          <div className="size-11" aria-hidden />
+          {/* O botão depende do cookie da requisição; o resto do cabeçalho é pré-renderizado. */}
+          <Suspense fallback={<div className="size-11" aria-hidden />}>
+            <HideValuesButton />
+          </Suspense>
 
           <Link
             href="/ajustes"
