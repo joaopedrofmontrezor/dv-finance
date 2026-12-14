@@ -60,3 +60,99 @@ export function digitsToCents(text: string): number {
     .slice(0, MONEY_INPUT_MAX_DIGITS);
   return digits ? Number(digits) : 0;
 }
+
+export type ParseAmountError = "invalid" | "negative" | "foreign_currency";
+
+export type ParseAmountResult =
+  { ok: true; cents: number } | { ok: false; error: ParseAmountError };
+
+/** Códigos ISO 4217 conhecidos, menos o real. */
+const FOREIGN_CURRENCY_CODES = new Set(
+  Intl.supportedValuesOf("currency").filter((code) => code !== "BRL"),
+);
+
+/** Hífen ou sinal de menos (U+2212), no começo ou no fim. */
+const LEADING_MINUS = /^[-−]/;
+const TRAILING_MINUS = /[-−]$/;
+
+/** Dígitos separados por `.` ou `,`, sem separador nas pontas ou repetido. */
+const AMOUNT_PATTERN = /^\d+(?:[.,]\d+)*$/;
+
+/** Último separador seguido de exatamente 1 ou 2 dígitos no fim: é o decimal. */
+const DECIMAL_PART = /[.,](\d{1,2})$/;
+
+const invalid = { ok: false, error: "invalid" } as const;
+
+function positiveCents(cents: number): ParseAmountResult {
+  return Number.isSafeInteger(cents) && cents > 0
+    ? { ok: true, cents }
+    : invalid;
+}
+
+function parseNumberAmount(value: number): ParseAmountResult {
+  if (!Number.isFinite(value)) return invalid;
+  if (value < 0) return { ok: false, error: "negative" };
+
+  const scaled = value * 100;
+  const cents = Math.round(scaled);
+  // Mais de duas casas decimais (ex.: 25.999) não é um valor em reais.
+  if (Math.abs(scaled - cents) > 1e-6) return invalid;
+  return positiveCents(cents);
+}
+
+/** `"1.234,56"` → `123456`; `null` se não for um número no formato aceito. */
+function decimalTextToCents(text: string): number | null {
+  if (!AMOUNT_PATTERN.test(text)) return null;
+
+  const decimal = DECIMAL_PART.exec(text);
+  const integerPart = decimal ? text.slice(0, decimal.index) : text;
+  const fraction = decimal ? decimal[1].padEnd(2, "0") : "00";
+  const cents = Number(integerPart.replace(/[.,]/g, "") + fraction);
+  return Number.isSafeInteger(cents) ? cents : null;
+}
+
+function parseTextAmount(text: string): ParseAmountResult {
+  // `\s` cobre o espaço não separável (U+00A0) e o estreito (U+202F).
+  const compact = text.replace(/\s+/g, "");
+  const withoutReal = compact.replace(/R\$|BRL/i, "");
+
+  // Moeda estrangeira vem antes do sinal: "-US$ 12.00" também é estrangeira.
+  if (/\p{Sc}/u.test(withoutReal)) {
+    return { ok: false, error: "foreign_currency" };
+  }
+  const words = withoutReal.match(/\p{L}+/gu) ?? [];
+  if (words.some((word) => FOREIGN_CURRENCY_CODES.has(word.toUpperCase()))) {
+    return { ok: false, error: "foreign_currency" };
+  }
+  if (words.length > 0) return invalid;
+
+  let body = withoutReal;
+  let negative = false;
+  if (LEADING_MINUS.test(body)) {
+    body = body.slice(1);
+    negative = true;
+  } else if (TRAILING_MINUS.test(body)) {
+    body = body.slice(0, -1);
+    negative = true;
+  }
+
+  const cents = decimalTextToCents(body);
+  if (cents === null || cents === 0) return invalid;
+  if (negative) return { ok: false, error: "negative" };
+  return positiveCents(cents);
+}
+
+/**
+ * Converte o valor que chega do Apple Pay (texto ou número) em centavos
+ * (SPEC §5.4). Ignora `R$` (ou `BRL`) e espaços. O separador decimal é o
+ * último `,` ou `.` seguido de 1 ou 2 dígitos no fim; os demais são de milhar.
+ *
+ * Não lança erro: devolve `invalid` (ilegível ou zero), `negative` (estorno)
+ * ou `foreign_currency`, para o endpoint montar a `message` certa (§5.2).
+ * O teto de R$ 100.000,00 do Apple Pay é aplicado no endpoint, não aqui.
+ */
+export function parseAmountToCents(input: string | number): ParseAmountResult {
+  return typeof input === "number"
+    ? parseNumberAmount(input)
+    : parseTextAmount(input);
+}

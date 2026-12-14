@@ -6,6 +6,7 @@ import {
   formatCentsInput,
   HIDDEN_MONEY,
   MONEY_INPUT_MAX_DIGITS,
+  parseAmountToCents,
 } from "@/lib/money";
 
 // O Intl usa espaço não separável entre o símbolo e o número.
@@ -96,5 +97,107 @@ describe("digitsToCents", () => {
 describe("HIDDEN_MONEY", () => {
   it("não contém dígitos", () => {
     expect(HIDDEN_MONEY).not.toMatch(/\d/);
+  });
+});
+
+describe("parseAmountToCents", () => {
+  // Exemplos do SPEC §5.4 e casos extras.
+  it.each<[string | number, number]>([
+    ["R$ 25,90", 2590],
+    ["R$ 1.234,56", 123456],
+    ["25.9", 2590],
+    ["1,234.56", 123456],
+    ["1.234", 123400],
+    ["10", 1000],
+    [25.9, 2590],
+    [`R$${NBSP}25,90`, 2590],
+    ["R$\u202f25,90", 2590],
+    ["R$25,90", 2590],
+    ["r$ 25,90", 2590],
+    ["  R$ 25,90  ", 2590],
+    ["BRL 25,90", 2590],
+    ["25,90 BRL", 2590],
+    ["0,01", 1],
+    ["0,5", 50],
+    ["1.234.567,89", 123456789],
+    ["1,234,567.89", 123456789],
+    ["25,900", 2590000],
+    ["100.000,00", 10000000],
+    [10, 1000],
+    [0.01, 1],
+    [0.1 + 0.2, 30],
+    [1234.56, 123456],
+  ])("%j → %i centavos", (input, cents) => {
+    expect(parseAmountToCents(input)).toEqual({ ok: true, cents });
+  });
+
+  it.each<string | number>([
+    "abc",
+    "",
+    "   ",
+    "0",
+    "0,00",
+    "R$ 0,00",
+    "R$",
+    "-0",
+    "-abc",
+    ",50",
+    "25,",
+    "1..234",
+    "1,,5",
+    "+25",
+    "25 reais",
+    "R$ 25,90 abc",
+    "--25",
+    "-25-",
+    "9999999999999999999",
+    0,
+    -0,
+    25.999,
+    0.001,
+    Number.NaN,
+    Number.POSITIVE_INFINITY,
+    Number.NEGATIVE_INFINITY,
+    Number.MAX_VALUE,
+  ])("%j → inválido", (input) => {
+    expect(parseAmountToCents(input)).toEqual({ ok: false, error: "invalid" });
+  });
+
+  it.each<string | number>([
+    "-R$ 25,90",
+    "R$ -25,90",
+    "-25,90",
+    "25,90-",
+    "R$ 25,90-",
+    "\u221225,90",
+    `-R$${NBSP}25,90`,
+    -25.9,
+    -0.01,
+    -1,
+  ])("%j → negativo", (input) => {
+    expect(parseAmountToCents(input)).toEqual({
+      ok: false,
+      error: "negative",
+    });
+  });
+
+  it.each([
+    "US$ 12.00",
+    "€ 8,50",
+    "USD 12.00",
+    "12.00 USD",
+    "usd 12.00",
+    "U$ 12,00",
+    "$12.00",
+    "£ 5.00",
+    "¥ 1000",
+    "EUR 8,50",
+    "-US$ 12.00",
+    "R$ 12,00 USD",
+  ])("%j → moeda estrangeira", (input) => {
+    expect(parseAmountToCents(input)).toEqual({
+      ok: false,
+      error: "foreign_currency",
+    });
   });
 });
