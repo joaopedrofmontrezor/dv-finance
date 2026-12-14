@@ -134,7 +134,15 @@ Tabelas do Better Auth (`user`, `session`, `account`, `verification`) são gerad
 | active | boolean | |
 | created_at / updated_at | timestamptz | |
 
-Regra mensal com dia 29–31 em mês mais curto cai no **último dia do mês**.
+Regra mensal com dia 29–31 em mês mais curto cai no **último dia do mês** (e volta ao dia da âncora nos meses seguintes: 31/01 → 28/02 → 31/03). Regra anual em 29/02 cai em 28/02 fora dos anos bissextos.
+
+### `recurring_runs`
+| Coluna | Tipo | Notas |
+|---|---|---|
+| user_id | text pk fk → user | |
+| ran_on | date | último dia (em São Paulo) em que a geração dos recorrentes rodou para o usuário |
+
+Trava da geração ao abrir o app: um upsert atômico só "ganha" na primeira chamada do dia (§8).
 
 ### `budgets` (metas)
 | Coluna | Tipo | Notas |
@@ -340,6 +348,12 @@ Moradia = aluguel/condomínio; Contas = luz, água, internet, celular.
 - "Hoje" e `until` são sempre calculados no fuso **America/Sao_Paulo**, inclusive no cron, que roda em UTC.
 - **Editar uma regra afeta só as ocorrências futuras.** Os lançamentos já gerados e o `last_generated_on` ficam como estão.
 - Os lançamentos gerados têm `source = recurring` e podem ser editados ou excluídos individualmente. Um lançamento excluído não é recriado, porque a geração só olha para ocorrências posteriores à última gerada.
+- Cada ocorrência é calculada a partir da âncora (`start_date` + n semanas, meses ou anos), nunca a partir da anterior. Os lançamentos gerados ficam às 12:00 de São Paulo do dia da ocorrência. A lógica pura fica em `src/features/recurring/occurrences.ts`.
+- **Trava diária:** a tabela `recurring_runs` guarda o último dia em que a geração rodou para o usuário. Ao abrir o app, a geração só roda se conseguir reservar o dia; o cron também marca o dia. Se a geração falhar, a reserva é desfeita para a próxima abertura tentar de novo.
+- **Ao salvar uma regra** (criar, editar ou reativar), a action já gera as ocorrências vencidas até hoje. Sem isso, uma regra criada depois da geração do dia só geraria amanhã.
+- **Confirmação do retroativo:** se salvar a regra for criar mais de 3 lançamentos de uma vez, o formulário pergunta antes ("Isso vai criar 14 lançamentos, de mar/2026 a dez/2026. Confirmar?"), com a mesma função que a geração usa. Protege contra uma data de início digitada errada. Não há limite para a data de início.
+- **Pausar** para a geração. **Reativar** não gera o período pausado: `last_generated_on` passa a ser pelo menos ontem, e a regra volta a valer de hoje em diante.
+- **Excluir uma regra** mantém os lançamentos já gerados (`recurring_rule_id` vira `null`).
 
 ## 9. Segurança
 
@@ -374,6 +388,11 @@ Registro das decisões tomadas antes do início da implementação (10/12/2026).
 - Editar uma regra afeta só ocorrências futuras; lançamentos já gerados e `last_generated_on` não mudam. (§8)
 - A geração ao abrir o app roda no máximo uma vez por dia por usuário, fora da renderização (`after()` ou equivalente). O cron diário é o mecanismo principal. (§8)
 - "Hoje" e `until` sempre no fuso America/Sao_Paulo, inclusive no cron (que roda em UTC). O cron é agendado para a madrugada de São Paulo. (§3.2, §8)
+
+- Trava de "1x por dia" na tabela `recurring_runs`. O `after()` de um Server Component não pode gravar cookie, e um controle em memória não vale entre instâncias da Vercel. (§4, §8; ver #12)
+- Reativar uma regra pausada não gera o período pausado. (§8; ver #12)
+- Data de início sem limite no passado. Acima de 3 lançamentos criados de uma vez, o formulário pede confirmação com a quantidade e os meses. (§8; ver #12)
+- Excluir uma regra mantém os lançamentos já gerados; a confirmação avisa disso. (§8; ver #12)
 
 ### Infra e autenticação
 - Previews e desenvolvimento local usam a branch `dev` do Neon; só Production usa a `main`. (§2)

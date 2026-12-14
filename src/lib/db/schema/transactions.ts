@@ -11,13 +11,15 @@ import {
 
 import { user } from "./auth";
 import { categories } from "./categories";
+import { TRANSACTION_NATURES, TRANSACTION_TYPES } from "./enums";
+import { recurringRules } from "./recurring";
 
-export const TRANSACTION_TYPES = ["income", "expense"] as const;
-export type TransactionType = (typeof TRANSACTION_TYPES)[number];
-
-/** Só para saídas (SPEC §3.3). */
-export const TRANSACTION_NATURES = ["fixed", "variable"] as const;
-export type TransactionNature = (typeof TRANSACTION_NATURES)[number];
+export {
+  TRANSACTION_NATURES,
+  TRANSACTION_TYPES,
+  type TransactionNature,
+  type TransactionType,
+} from "./enums";
 
 export const TRANSACTION_SOURCES = [
   "manual",
@@ -52,8 +54,11 @@ export const transactions = pgTable(
     merchantNormalized: text("merchant_normalized"),
     /** Cartão usado no Apple Pay. */
     cardName: text("card_name"),
-    /** A FK para `recurring_rules` entra junto com a tabela (#12). */
-    recurringRuleId: uuid("recurring_rule_id"),
+    /** Regra que gerou o lançamento; excluir a regra mantém o lançamento. */
+    recurringRuleId: uuid("recurring_rule_id").references(
+      () => recurringRules.id,
+      { onDelete: "set null" },
+    ),
     /** `"<rule_id>:<yyyy-mm-dd>"`: garante a idempotência dos recorrentes (SPEC §8). */
     recurrenceKey: text("recurrence_key").unique(),
     notes: text("notes"),

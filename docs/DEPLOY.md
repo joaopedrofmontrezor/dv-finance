@@ -17,13 +17,15 @@ O app roda na Vercel com deploy contínuo: cada merge na `main` gera um deploy d
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "regions": ["gru1"],
   "fluid": true,
-  "buildCommand": "pnpm db:migrate && pnpm build"
+  "buildCommand": "pnpm db:migrate && pnpm build",
+  "crons": [{ "path": "/api/cron/recurring", "schedule": "0 6 * * *" }]
 }
 ```
 
 - `regions: ["gru1"]`: as funções rodam em São Paulo, junto do banco (`aws-sa-east-1`). Sem isso, a Vercel usa `iad1` (Washington), e cada consulta atravessaria o continente.
 - `fluid: true`: Fluid compute explícito (já é o padrão em projetos novos).
 - `buildCommand`: aplica as migrações antes do `next build` (ver [Migrações](#migrações)). Ele substitui o Build Command do painel, que deve ficar no padrão.
+- `crons`: o Vercel Cron dos lançamentos recorrentes (ver [Cron dos recorrentes](#cron-dos-recorrentes)).
 
 **`src/lib/db/index.ts`** chama `attachDatabasePool(pool)` (`@vercel/functions`). Com Fluid compute, a mesma instância atende várias requisições e pode ser suspensa entre elas; isso faz a Vercel fechar as conexões ociosas do `Pool` antes de suspender, em vez de deixá-las penduradas no Neon. Fora da Vercel a função não faz nada.
 
@@ -123,6 +125,33 @@ Se um PR com migração for fechado sem merge, a `dev` fica com uma migração q
 
 O banco está em `aws-sa-east-1` (São Paulo) e as funções em `gru1` (São Paulo), definido no `vercel.json`. Para conferir depois de cada deploy importante: _Deployments_ → deploy → _Deployment Summary_ → **Functions**: a região deve ser `gru1` (e não `iad1`).
 
+## Cron dos recorrentes
+
+Os lançamentos recorrentes (SPEC §8) são gerados por um Vercel Cron diário que chama `GET /api/cron/recurring`. A rota gera, para cada usuário com regra ativa, as ocorrências vencidas até **hoje em São Paulo** e marca o dia como feito. Assim, a geração de garantia ao abrir o app não roda de novo naquele dia.
+
+**Horário:** `0 6 * * *` no `vercel.json` é **06:00 UTC = 03:00 em São Paulo** (o Brasil não tem horário de verão desde 2019). O cron da Vercel é sempre em UTC.
+
+- No plano **Hobby**, a Vercel só garante a hora: a chamada pode cair em qualquer minuto entre 06:00 e 06:59 UTC (03:00–03:59 em SP). Não faz diferença aqui, porque "hoje" é calculado em São Paulo na hora da execução.
+- **Só roda em Production.** Previews não recebem o cron. Para testar fora de Production, chame a rota à mão (abaixo).
+- A rota é pública no `proxy.ts` (`/api/cron`) e se protege sozinha: sem `Authorization: Bearer <CRON_SECRET>`, responde `401`. Se o `CRON_SECRET` não estiver cadastrado no ambiente, **toda** chamada responde `401`, inclusive as da Vercel.
+
+**Conferir as execuções:** no projeto da Vercel, _Observability_ → _Schedules_ → aba **Cron Jobs**. O job `/api/cron/recurring` aparece com o agendamento. Em **View Logs**, os logs de runtime vêm filtrados pelo caminho. Cada execução registra uma linha `[recurring] cron concluído` com `{ date, users, created, failed }`. Erros aparecem como `[recurring] cron: falha ao gerar para um usuário` ou `[recurring] cron falhou`.
+
+**Disparar à mão** (ex.: o cron falhou, ou para testar logo depois do deploy). A rota é idempotente: rodar de novo não duplica nada.
+
+```bash
+# Production: use o CRON_SECRET de Production (não fica no repositório).
+curl -i -H "Authorization: Bearer $CRON_SECRET" https://<app>.vercel.app/api/cron/recurring
+
+# Local (`pnpm dev`), com o CRON_SECRET do .env.local:
+curl -i -H "Authorization: Bearer $CRON_SECRET" http://localhost:3000/api/cron/recurring
+```
+
+Resposta esperada: `200` com `{ "ok": true, "date": "2026-12-14", "users": 1, "created": 0, "failed": 0 }`. `created` conta só os lançamentos novos. `401` = segredo ausente ou errado. `500` = falha geral (veja os logs).
+
+- Nas previews, o _Deployment Protection_ barra o `curl` antes de chegar na rota. Teste localmente ou em Production.
+- Não deixe o segredo no histórico do terminal: leia com `read -rs CRON_SECRET` (cole e tecle Enter) antes do `curl`, e `unset CRON_SECRET` depois.
+
 ## pnpm e Corepack
 
 - Sem Corepack, a Vercel escolhe o pnpm pelo `lockfileVersion` do `pnpm-lock.yaml`: o nosso é `9.0`, que vira pnpm 9 ou 10, diferente do `pnpm@12.28.0` usado no local e no CI.
@@ -211,3 +240,4 @@ Ele mostra o **host do banco** e quantos usuários existem, e pede confirmação
 | `/api/health` → 503 `{ "ok": false }`                | `DATABASE_URL` errada ou ausente. Veja _Logs_ do deploy (linha `[health]`).          |
 | Funções em `iad1`                                    | Deploy anterior ao `vercel.json` (ex.: o deploy inicial da importação). Faça um novo. |
 | Build usa pnpm 9/10                                  | `ENABLE_EXPERIMENTAL_COREPACK` ausente naquele ambiente.                             |
+| Cron dos recorrentes com `401` nos logs              | `CRON_SECRET` ausente em Production, ou cadastrado depois do último deploy (faça _Redeploy_). |

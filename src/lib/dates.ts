@@ -130,6 +130,46 @@ export function addDaysToKey(dateKey: string, amount: number): string {
 }
 
 /**
+ * Soma meses a um dia `yyyy-mm-dd`. Dia que não existe no mês de chegada cai
+ * no último dia dele: `2026-01-31` + 1 → `2026-02-28`.
+ */
+export function addMonthsToKey(dateKey: string, amount: number): string {
+  return toDateKey(addMonths(keyToNoon(dateKey), amount, { in: inAppTz }));
+}
+
+/** Soma anos a um dia `yyyy-mm-dd`. 29/02 em ano não bissexto vira 28/02. */
+export function addYearsToKey(dateKey: string, amount: number): string {
+  return toDateKey(addYears(keyToNoon(dateKey), amount, { in: inAppTz }));
+}
+
+/** 12:00 de São Paulo de um dia `yyyy-mm-dd`, como instante. */
+export function dateKeyToNoon(dateKey: string): Date {
+  return new Date(keyToNoon(dateKey).getTime());
+}
+
+/** Mês e ano curtos: `"2026-03-10"` → `"mar/2026"`. */
+export function formatMonthYearShort(dateKey: string): string {
+  return format(keyToNoon(dateKey), "MMM/yyyy", {
+    in: inAppTz,
+    locale: ptBR,
+  });
+}
+
+/** Dia da semana por extenso: `"2026-12-09"` → `"quarta-feira"`. */
+export function formatWeekday(dateKey: string): string {
+  return format(keyToNoon(dateKey), "EEEE", { in: inAppTz, locale: ptBR });
+}
+
+/** Dia e mês: `"2026-03-05"` → `"05/03"`; com `withYear`, `"05/03/2026"`. */
+export function formatDayMonthNumeric(
+  dateKey: string,
+  withYear = false,
+): string {
+  const [year, month, day] = dateKey.split("-");
+  return withYear ? `${day}/${month}/${year}` : `${day}/${month}`;
+}
+
+/**
  * Dia, semana (segunda a domingo), mês ou ano que contém `refKey`.
  * `getPeriodRange("week", "2026-12-10")` → `2026-12-07` a `2026-12-13`.
  */
