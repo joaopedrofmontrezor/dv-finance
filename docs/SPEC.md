@@ -396,6 +396,9 @@ Registro das decisões tomadas antes do início da implementação (10/12/2026).
 - Nome único por usuário e tipo entre as ativas, **ignorando maiúsculas** (`lower(name)` no índice), e gravado sem espaços nas pontas (check no banco). (§4; ver #8)
 - `color` guarda um **token da paleta** (ex.: `orange`), não um hex: a cor acompanha o tema claro/escuro. `icon` guarda o nome lucide; ícone ou cor desconhecidos caem numa etiqueta cinza. (§4; ver #8)
 - Listas em ordem alfabética pt-BR, com "Outros" no fim. (§7; ver #8)
+- Em Ajustes → Categorias (`/ajustes/categorias?tipo=entrada`), o tipo é escolhido só na criação e não muda depois. Nome, ícone (lista curada de ~40 em `CATEGORY_ICONS`) e cor são editáveis, inclusive nas categorias padrão; o `key` não muda. (§6; ver #11)
+- Arquivar não pede confirmação: o toast tem **Desfazer**. Desarquivar com um nome já usado por uma ativa do mesmo tipo é recusado; é preciso renomear uma delas. (ver #11)
+- O filtro de categoria do extrato lista as arquivadas num grupo "Arquivadas" no fim, para achar lançamentos antigos delas. (§6; ver #11)
 
 ### Extrato
 - Estado na URL, em pt-BR: `periodo` (`dia`, `semana`, `mes`, `ano`, `personalizado`), `data` ou `de`/`ate`, `tipo`, `categoria` (id ou `sem`), `natureza`, `busca`, `limite`. Valor inválido cai no padrão (mês atual, sem filtros). (§6; ver #10)

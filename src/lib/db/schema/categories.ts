@@ -13,6 +13,10 @@ import { user } from "./auth";
 export const CATEGORY_TYPES = ["income", "expense"] as const;
 export type CategoryType = (typeof CATEGORY_TYPES)[number];
 
+/** Índice do nome único entre as ativas; a action traduz a violação dele. */
+export const CATEGORY_ACTIVE_NAME_UNIQUE =
+  "categories_user_type_name_active_uq";
+
 /** Categorias de entrada e saída de cada usuário (SPEC §4). */
 export const categories = pgTable(
   "categories",
@@ -37,7 +41,7 @@ export const categories = pgTable(
   },
   (table) => [
     // Nome único por usuário e tipo entre as ativas, ignorando maiúsculas.
-    uniqueIndex("categories_user_type_name_active_uq")
+    uniqueIndex(CATEGORY_ACTIVE_NAME_UNIQUE)
       .on(table.userId, table.type, sql`lower(${table.name})`)
       .where(sql`${table.archivedAt} is null`),
     // Base da idempotência do seed: cada categoria padrão existe uma vez por

@@ -6,7 +6,7 @@ import { useEffect, useId, useRef, useState } from "react";
 
 import { SegmentedControl } from "@/components/segmented-control";
 import { Button } from "@/components/ui/button";
-import type { CategoryOptionsByType } from "@/features/categories/queries";
+import type { CategoryFilterOptions } from "@/features/categories/queries";
 import type { TransactionType } from "@/lib/db/schema/transactions";
 import { cn } from "@/lib/utils";
 
@@ -46,14 +46,15 @@ const fieldClass = cn(
 
 /**
  * Busca por descrição (sempre à vista) e painel de filtros: tipo, categoria
- * (ou "Sem categoria") e fixo/variável. Cada mudança vira URL.
+ * (ou "Sem categoria"; as arquivadas ficam num grupo no fim) e fixo/variável.
+ * Cada mudança vira URL.
  */
 export function StatementFilters({
   state,
   categories,
 }: {
   state: StatementState;
-  categories: CategoryOptionsByType;
+  categories: CategoryFilterOptions;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -116,7 +117,7 @@ function FilterPanel({
 }: {
   id: string;
   filters: Filters;
-  categories: CategoryOptionsByType;
+  categories: CategoryFilterOptions;
   onChange: (changes: Partial<Filters>) => void;
   onClear: () => void;
 }) {
@@ -128,12 +129,18 @@ function FilterPanel({
       !type ||
       !filters.category ||
       filters.category === UNCATEGORIZED ||
-      categories[type].some((category) => category.id === filters.category);
+      [...categories[type], ...categories.archived].some(
+        (category) =>
+          category.id === filters.category && category.type === type,
+      );
     onChange({ type, ...(keepsCategory ? {} : { category: null }) });
   }
 
   const groups = (["expense", "income"] as const).filter(
     (type) => !filters.type || filters.type === type,
+  );
+  const archived = categories.archived.filter(
+    (category) => !filters.type || filters.type === category.type,
   );
 
   return (
@@ -176,6 +183,18 @@ function FilterPanel({
               ))}
             </optgroup>
           ))}
+          {archived.length > 0 ? (
+            <optgroup label="Arquivadas">
+              {archived.map((category) => (
+                <option key={category.id} value={category.id}>
+                  {/* Sem tipo escolhido, o tipo desfaz nomes iguais (ex.: Outros). */}
+                  {filters.type
+                    ? category.name
+                    : `${category.name} (${category.type === "expense" ? "saída" : "entrada"})`}
+                </option>
+              ))}
+            </optgroup>
+          ) : null}
         </select>
       </div>
 
