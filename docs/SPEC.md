@@ -425,3 +425,8 @@ Registro das decisões tomadas antes do início da implementação (10/12/2026).
 - Botão **Hoje** no seletor, só quando o período na tela não contém hoje: volta ao período atual com o mesmo tipo de período e os mesmos filtros. No personalizado, mantém o número de dias e termina hoje. (§6; ver #10)
 - Resumo e saldo de cada dia seguem os filtros e a busca. O total do dia é o saldo (entradas − saídas) e conta todos os lançamentos do dia, mesmo quando a lista foi cortada em 200. (§6; ver #10)
 - A busca ignora maiúsculas e acentos com a extensão `unaccent` do Postgres (`unaccent(lower(...))` dos dois lados), escapando `%` e `_`. (§6; ver #10)
+
+### Tokens de API
+- Em Ajustes → Tokens de API (`/ajustes/tokens`): gerar com nome (até 50 caracteres), listar os ativos (nome, prefixo `dvf_` + 6 caracteres, criado em, último uso) e revogar com confirmação. Revogar preenche `revoked_at` e mantém a linha; os revogados não aparecem na lista. (§4, §9; ver #13)
+- O token aparece uma única vez, num campo somente leitura e selecionável, com botão Copiar. Se a área de transferência falhar (PWA do iOS), o toast manda tocar e segurar no campo. O token só existe no estado do drawer: fechar pede confirmação e o descarta. Nunca vai para toast, URL ou armazenamento local. (§4; ver #13)
+- `authenticateApiToken(request)` busca pelo hash e marca `last_used_at` numa consulta só (`update … where token_hash = $1 and revoked_at is null returning user_id`). Cabeçalho ausente ou malformado é recusado sem ir ao banco. Nada é logado. (§5.2, §9; ver #13)

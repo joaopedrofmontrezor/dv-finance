@@ -30,6 +30,10 @@ Trabalhamos **uma issue por vez**, a partir do board do GitHub. **Você cria a b
 - Descrição: até ~5 palavras, sem acentos.
 - Exemplos: `chore/1-setup-nextjs`, `feat/16-endpoint-apple-pay`, `fix/31-parse-valor-milhar`.
 
+### Banco de dados
+
+Você pode rodar `pnpm db:migrate` e `pnpm categories:seed` na branch `dev` do Neon (a do `.env.local`) para testar. Nunca rode nada contra a `main`/produção.
+
 ### O que você NÃO faz
 
 - `git add`, `git commit`, `git push`, `git merge`, `git rebase`, `git reset --hard`
