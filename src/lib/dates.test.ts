@@ -1,10 +1,21 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  addDaysToKey,
   dateKeyToOccurredAt,
   formatDateKey,
+  formatDayHeading,
+  formatPeriodLabel,
+  formatRangeLabel,
   formatRelativeDay,
+  getCustomRange,
+  getPeriodRange,
+  isDateKeyInRange,
   isValidDateKey,
+  rangeLengthInDays,
+  rangeToInstants,
+  shiftPeriod,
+  shiftRange,
   toDateKey,
   todayKey,
   yesterdayKey,
@@ -110,5 +121,250 @@ describe("formatRelativeDay", () => {
 describe("formatDateKey", () => {
   it("escreve o dia curto, com o dia da semana", () => {
     expect(formatDateKey("2026-12-10")).toBe("qui, 10/12/2026");
+  });
+});
+
+describe("getPeriodRange", () => {
+  it("dia é o próprio dia", () => {
+    expect(getPeriodRange("day", "2026-12-10")).toEqual({
+      startKey: "2026-12-10",
+      endKey: "2026-12-10",
+    });
+  });
+
+  it.each([
+    ["2026-12-07", "segunda"],
+    ["2026-12-10", "quinta"],
+    ["2026-12-12", "sábado"],
+    ["2026-12-13", "domingo"],
+  ])("semana de %s (%s) vai de segunda a domingo", (ref) => {
+    expect(getPeriodRange("week", ref)).toEqual({
+      startKey: "2026-12-07",
+      endKey: "2026-12-13",
+    });
+  });
+
+  it("semana que atravessa a virada do mês", () => {
+    expect(getPeriodRange("week", "2026-10-01")).toEqual({
+      startKey: "2026-09-28",
+      endKey: "2026-10-04",
+    });
+  });
+
+  it("semana que atravessa a virada do ano", () => {
+    expect(getPeriodRange("week", "2027-01-01")).toEqual({
+      startKey: "2026-12-28",
+      endKey: "2027-01-03",
+    });
+    expect(getPeriodRange("week", "2026-12-31")).toEqual({
+      startKey: "2026-12-28",
+      endKey: "2027-01-03",
+    });
+  });
+
+  it("mês vai do dia 1 ao último dia", () => {
+    expect(getPeriodRange("month", "2026-12-10")).toEqual({
+      startKey: "2026-12-01",
+      endKey: "2026-12-31",
+    });
+    expect(getPeriodRange("month", "2026-04-30")).toEqual({
+      startKey: "2026-04-01",
+      endKey: "2026-04-30",
+    });
+  });
+
+  it("fevereiro tem 28 dias, ou 29 no ano bissexto", () => {
+    expect(getPeriodRange("month", "2026-02-15").endKey).toBe("2026-02-28");
+    expect(getPeriodRange("month", "2028-02-15").endKey).toBe("2028-02-29");
+  });
+
+  it("ano vai de 1º de janeiro a 31 de dezembro", () => {
+    expect(getPeriodRange("year", "2026-06-15")).toEqual({
+      startKey: "2026-01-01",
+      endKey: "2026-12-31",
+    });
+  });
+
+  it("rejeita data inválida", () => {
+    expect(() => getPeriodRange("month", "2026-02-30")).toThrow(RangeError);
+  });
+});
+
+describe("shiftPeriod", () => {
+  it("anda um dia, virando o mês e o ano", () => {
+    expect(shiftPeriod("day", "2026-12-31", 1)).toBe("2027-01-01");
+    expect(shiftPeriod("day", "2026-03-01", -1)).toBe("2026-02-28");
+    expect(shiftPeriod("day", "2028-03-01", -1)).toBe("2028-02-29");
+  });
+
+  it("anda uma semana e devolve a segunda-feira", () => {
+    expect(shiftPeriod("week", "2026-12-10", 1)).toBe("2026-12-14");
+    expect(shiftPeriod("week", "2026-12-10", -1)).toBe("2026-11-30");
+    expect(shiftPeriod("week", "2026-12-31", 1)).toBe("2027-01-04");
+  });
+
+  it("anda um mês sem pular fevereiro", () => {
+    expect(shiftPeriod("month", "2026-01-31", 1)).toBe("2026-02-01");
+    expect(shiftPeriod("month", "2026-03-31", -1)).toBe("2026-02-01");
+    expect(shiftPeriod("month", "2026-12-10", 1)).toBe("2027-01-01");
+    expect(shiftPeriod("month", "2027-01-10", -1)).toBe("2026-12-01");
+  });
+
+  it("anda um ano", () => {
+    expect(shiftPeriod("year", "2028-02-29", 1)).toBe("2029-01-01");
+    expect(shiftPeriod("year", "2026-06-15", -1)).toBe("2025-01-01");
+  });
+});
+
+describe("intervalo personalizado", () => {
+  it("desinverte pontas trocadas", () => {
+    expect(getCustomRange("2026-12-10", "2026-12-01")).toEqual({
+      startKey: "2026-12-01",
+      endKey: "2026-12-10",
+    });
+  });
+
+  it("rejeita data inválida", () => {
+    expect(() => getCustomRange("2026-12-01", "2026-02-30")).toThrow(
+      RangeError,
+    );
+  });
+
+  it("conta os dias com as duas pontas", () => {
+    expect(
+      rangeLengthInDays({ startKey: "2026-12-01", endKey: "2026-12-10" }),
+    ).toBe(10);
+    expect(
+      rangeLengthInDays({ startKey: "2026-12-10", endKey: "2026-12-10" }),
+    ).toBe(1);
+    expect(
+      rangeLengthInDays({ startKey: "2028-02-01", endKey: "2028-03-01" }),
+    ).toBe(30);
+  });
+
+  it("as setas deslocam pelo mesmo número de dias", () => {
+    const range = { startKey: "2026-12-01", endKey: "2026-12-10" };
+    expect(shiftRange(range, 1)).toEqual({
+      startKey: "2026-12-11",
+      endKey: "2026-12-20",
+    });
+    expect(shiftRange(range, -1)).toEqual({
+      startKey: "2026-11-21",
+      endKey: "2026-11-30",
+    });
+  });
+
+  it("desloca atravessando a virada do ano", () => {
+    expect(
+      shiftRange({ startKey: "2026-12-25", endKey: "2026-12-31" }, 1),
+    ).toEqual({ startKey: "2027-01-01", endKey: "2027-01-07" });
+  });
+});
+
+describe("addDaysToKey / isDateKeyInRange", () => {
+  it("soma dias virando o mês", () => {
+    expect(addDaysToKey("2026-02-28", 1)).toBe("2026-03-01");
+    expect(addDaysToKey("2026-01-01", -1)).toBe("2025-12-31");
+  });
+
+  it("inclui as duas pontas", () => {
+    const range = { startKey: "2026-12-01", endKey: "2026-12-31" };
+    expect(isDateKeyInRange("2026-12-01", range)).toBe(true);
+    expect(isDateKeyInRange("2026-12-31", range)).toBe(true);
+    expect(isDateKeyInRange("2027-01-01", range)).toBe(false);
+    expect(isDateKeyInRange("2026-11-30", range)).toBe(false);
+  });
+});
+
+describe("rangeToInstants", () => {
+  it("vai das 00:00 de São Paulo até as 00:00 do dia seguinte ao último", () => {
+    const { start, end } = rangeToInstants({
+      startKey: "2026-12-01",
+      endKey: "2026-12-31",
+    });
+    expect(start.toISOString()).toBe("2026-12-01T03:00:00.000Z");
+    expect(end.toISOString()).toBe("2027-01-01T03:00:00.000Z");
+  });
+
+  it("um lançamento às 23:30 de São Paulo fica no dia certo", () => {
+    const { start, end } = rangeToInstants(getPeriodRange("day", "2026-12-10"));
+    const lateNight = new Date("2026-12-11T02:30:00Z"); // 23:30 de 10/12 em SP
+    expect(lateNight >= start && lateNight < end).toBe(true);
+  });
+});
+
+describe("formatDayHeading", () => {
+  const now = new Date("2026-12-11T13:00:00Z");
+
+  it("mostra Hoje e Ontem", () => {
+    expect(formatDayHeading("2026-12-11", now)).toBe("Hoje");
+    expect(formatDayHeading("2026-12-10", now)).toBe("Ontem");
+  });
+
+  it("mostra o dia da semana, sem pontos", () => {
+    expect(formatDayHeading("2026-12-09", now)).toBe("qua, 9 de dez");
+    expect(formatDayHeading("2026-12-06", now)).toBe("dom, 6 de dez");
+  });
+
+  it("inclui o ano em outro ano", () => {
+    expect(formatDayHeading("2025-12-10", now)).toBe("qua, 10 de dez de 2025");
+  });
+});
+
+describe("formatRangeLabel", () => {
+  const now = new Date("2026-12-11T13:00:00Z");
+
+  it("no mesmo mês, não repete o mês", () => {
+    expect(
+      formatRangeLabel({ startKey: "2026-12-07", endKey: "2026-12-13" }, now),
+    ).toBe("7 a 13 de dez");
+  });
+
+  it("entre meses do mesmo ano", () => {
+    expect(
+      formatRangeLabel({ startKey: "2026-09-28", endKey: "2026-10-04" }, now),
+    ).toBe("28 de set a 4 de out");
+  });
+
+  it("entre anos, mostra os dois", () => {
+    expect(
+      formatRangeLabel({ startKey: "2026-12-28", endKey: "2027-01-03" }, now),
+    ).toBe("28 de dez de 2026 a 3 de jan de 2027");
+  });
+
+  it("em outro ano, mostra o ano", () => {
+    expect(
+      formatRangeLabel({ startKey: "2025-03-01", endKey: "2025-03-10" }, now),
+    ).toBe("1 a 10 de mar de 2025");
+  });
+
+  it("um dia só", () => {
+    expect(
+      formatRangeLabel({ startKey: "2026-12-05", endKey: "2026-12-05" }, now),
+    ).toBe("5 de dez");
+  });
+});
+
+describe("formatPeriodLabel", () => {
+  const now = new Date("2026-12-11T13:00:00Z");
+
+  it("dia", () => {
+    expect(formatPeriodLabel("day", "2026-12-11", now)).toBe("Hoje");
+    expect(formatPeriodLabel("day", "2026-12-01", now)).toBe("ter, 1 de dez");
+  });
+
+  it("semana", () => {
+    expect(formatPeriodLabel("week", "2026-12-11", now)).toBe("7 a 13 de dez");
+  });
+
+  it("mês, com inicial maiúscula", () => {
+    expect(formatPeriodLabel("month", "2026-12-11", now)).toBe(
+      "Dezembro de 2026",
+    );
+    expect(formatPeriodLabel("month", "2026-03-31", now)).toBe("Março de 2026");
+  });
+
+  it("ano", () => {
+    expect(formatPeriodLabel("year", "2026-12-11", now)).toBe("2026");
   });
 });

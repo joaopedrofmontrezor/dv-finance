@@ -7,6 +7,8 @@ import { cn } from "@/lib/utils";
 type Option<T extends string> = {
   value: T;
   label: string;
+  /** Nome para leitores de tela, quando o rótulo visível é curto demais. */
+  ariaLabel?: string;
   /** Classes do item selecionado (ex.: cor de entrada/saída). */
   activeClassName?: string;
 };
@@ -57,6 +59,7 @@ export function SegmentedControl<T extends string>({
               name={name}
               value={option.value}
               checked={checked}
+              aria-label={option.ariaLabel}
               onChange={() => onChange(option.value)}
               className="sr-only"
             />

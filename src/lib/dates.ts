@@ -1,5 +1,21 @@
 import { TZDate, tz } from "@date-fns/tz";
-import { format, isValid, parse, subDays } from "date-fns";
+import {
+  addDays,
+  addMonths,
+  addWeeks,
+  addYears,
+  differenceInCalendarDays,
+  endOfMonth,
+  endOfWeek,
+  endOfYear,
+  format,
+  isValid,
+  parse,
+  startOfMonth,
+  startOfWeek,
+  startOfYear,
+  subDays,
+} from "date-fns";
 import { ptBR } from "date-fns/locale";
 
 /**
@@ -80,4 +96,229 @@ export function formatDateKey(dateKey: string): string {
   return format(new Date(year, month - 1, day), "EEEEEE, dd/MM/yyyy", {
     locale: ptBR,
   });
+}
+
+// ---------------------------------------------------------------------------
+// Períodos (extrato, relatórios)
+// ---------------------------------------------------------------------------
+
+/** Períodos com tamanho fixo, navegáveis com as setas ‹ ›. */
+export const PERIODS = ["day", "week", "month", "year"] as const;
+export type Period = (typeof PERIODS)[number];
+
+/** Intervalo de dias `yyyy-mm-dd` em São Paulo, com as duas pontas incluídas. */
+export type DateRange = { startKey: string; endKey: string };
+
+/** A semana começa na segunda (SPEC §3.2). */
+const WEEK_OPTIONS = { weekStartsOn: 1, in: inAppTz } as const;
+
+/**
+ * Dia `yyyy-mm-dd` como instante às 12:00 de São Paulo: longe da meia-noite,
+ * as contas de calendário nunca escorregam para o dia vizinho.
+ */
+function keyToNoon(dateKey: string): TZDate {
+  if (!isValidDateKey(dateKey)) {
+    throw new RangeError(`Data inválida: ${dateKey}`);
+  }
+  const [year, month, day] = dateKey.split("-").map(Number);
+  return new TZDate(year, month - 1, day, DEFAULT_HOUR, APP_TIME_ZONE);
+}
+
+/** Soma (ou subtrai) dias a um dia `yyyy-mm-dd`. */
+export function addDaysToKey(dateKey: string, amount: number): string {
+  return toDateKey(addDays(keyToNoon(dateKey), amount, { in: inAppTz }));
+}
+
+/**
+ * Dia, semana (segunda a domingo), mês ou ano que contém `refKey`.
+ * `getPeriodRange("week", "2026-12-10")` → `2026-12-07` a `2026-12-13`.
+ */
+export function getPeriodRange(period: Period, refKey: string): DateRange {
+  const ref = keyToNoon(refKey);
+  const options = { in: inAppTz };
+
+  switch (period) {
+    case "day":
+      return { startKey: refKey, endKey: refKey };
+    case "week":
+      return {
+        startKey: toDateKey(startOfWeek(ref, WEEK_OPTIONS)),
+        endKey: toDateKey(endOfWeek(ref, WEEK_OPTIONS)),
+      };
+    case "month":
+      return {
+        startKey: toDateKey(startOfMonth(ref, options)),
+        endKey: toDateKey(endOfMonth(ref, options)),
+      };
+    case "year":
+      return {
+        startKey: toDateKey(startOfYear(ref, options)),
+        endKey: toDateKey(endOfYear(ref, options)),
+      };
+  }
+}
+
+/**
+ * Período anterior (`-1`) ou seguinte (`1`): devolve o primeiro dia dele.
+ * Mês a partir de 31/01 vai para fevereiro, nunca pula para março.
+ */
+export function shiftPeriod(
+  period: Period,
+  refKey: string,
+  direction: 1 | -1,
+): string {
+  const { startKey } = getPeriodRange(period, refKey);
+  const start = keyToNoon(startKey);
+  const options = { in: inAppTz };
+  const shifted = {
+    day: () => addDays(start, direction, options),
+    week: () => addWeeks(start, direction, options),
+    month: () => addMonths(start, direction, options),
+    year: () => addYears(start, direction, options),
+  }[period]();
+  return toDateKey(shifted);
+}
+
+/** Intervalo escolhido à mão; pontas trocadas são desinvertidas. */
+export function getCustomRange(fromKey: string, toKey: string): DateRange {
+  keyToNoon(fromKey);
+  keyToNoon(toKey);
+  return fromKey <= toKey
+    ? { startKey: fromKey, endKey: toKey }
+    : { startKey: toKey, endKey: fromKey };
+}
+
+/** Quantidade de dias do intervalo, contando as duas pontas. */
+export function rangeLengthInDays(range: DateRange): number {
+  return (
+    differenceInCalendarDays(
+      keyToNoon(range.endKey),
+      keyToNoon(range.startKey),
+      {
+        in: inAppTz,
+      },
+    ) + 1
+  );
+}
+
+/**
+ * Intervalo personalizado anterior ou seguinte, com o mesmo número de dias:
+ * 01–10/12 › 11–20/12.
+ */
+export function shiftRange(range: DateRange, direction: 1 | -1): DateRange {
+  const days = rangeLengthInDays(range) * direction;
+  return {
+    startKey: addDaysToKey(range.startKey, days),
+    endKey: addDaysToKey(range.endKey, days),
+  };
+}
+
+export function isDateKeyInRange(dateKey: string, range: DateRange): boolean {
+  return dateKey >= range.startKey && dateKey <= range.endKey;
+}
+
+/** Começo de um dia em São Paulo (00:00), como instante. */
+export function startOfDateKey(dateKey: string): Date {
+  const [year, month, day] = dateKey.split("-").map(Number);
+  if (!isValidDateKey(dateKey)) {
+    throw new RangeError(`Data inválida: ${dateKey}`);
+  }
+  return new Date(new TZDate(year, month - 1, day, APP_TIME_ZONE).getTime());
+}
+
+/**
+ * Instantes para consultar o banco: `start` incluído e `end` excluído (00:00
+ * de São Paulo do dia seguinte ao último).
+ */
+export function rangeToInstants(range: DateRange): { start: Date; end: Date } {
+  return {
+    start: startOfDateKey(range.startKey),
+    end: startOfDateKey(addDaysToKey(range.endKey, 1)),
+  };
+}
+
+/** `"2026-12-10"` → `"10 de dez"`, com o ano quando pedido. */
+function formatDayMonth(dateKey: string, withYear: boolean): string {
+  return format(
+    keyToNoon(dateKey),
+    withYear ? "d 'de' MMM 'de' yyyy" : "d 'de' MMM",
+    { in: inAppTz, locale: ptBR },
+  );
+}
+
+/**
+ * Título de um dia na lista do extrato: "Hoje", "Ontem", "qua, 10 de dez" ou,
+ * em outro ano, "qua, 10 de dez de 2025".
+ */
+export function formatDayHeading(
+  dateKey: string,
+  now: Date = new Date(),
+): string {
+  const today = todayKey(now);
+  if (dateKey === today) return "Hoje";
+  if (dateKey === yesterdayKey(now)) return "Ontem";
+
+  const weekday = format(keyToNoon(dateKey), "EEEEEE", {
+    in: inAppTz,
+    locale: ptBR,
+  });
+  const sameYear = dateKey.slice(0, 4) === today.slice(0, 4);
+  return `${weekday}, ${formatDayMonth(dateKey, !sameYear)}`;
+}
+
+/**
+ * Intervalo por extenso, sem repetir mês e ano: "8 a 14 de dez",
+ * "29 de set a 5 de out", "29 de dez de 2025 a 4 de jan de 2026". O ano só
+ * aparece fora do ano atual.
+ */
+export function formatRangeLabel(
+  range: DateRange,
+  now: Date = new Date(),
+): string {
+  const { startKey, endKey } = range;
+  const currentYear = todayKey(now).slice(0, 4);
+  const startYear = startKey.slice(0, 4);
+  const endYear = endKey.slice(0, 4);
+
+  if (startKey === endKey)
+    return formatDayMonth(startKey, startYear !== currentYear);
+
+  if (startYear !== endYear) {
+    return `${formatDayMonth(startKey, true)} a ${formatDayMonth(endKey, true)}`;
+  }
+
+  const withYear = endYear !== currentYear;
+  const end = formatDayMonth(endKey, withYear);
+  const start =
+    startKey.slice(0, 7) === endKey.slice(0, 7)
+      ? String(Number(startKey.slice(8, 10)))
+      : formatDayMonth(startKey, false);
+  return `${start} a ${end}`;
+}
+
+/**
+ * Rótulo do seletor de período: "Hoje", "8 a 14 de dez", "Dezembro de 2026",
+ * "2026".
+ */
+export function formatPeriodLabel(
+  period: Period,
+  refKey: string,
+  now: Date = new Date(),
+): string {
+  const range = getPeriodRange(period, refKey);
+  switch (period) {
+    case "day":
+      return formatDayHeading(range.startKey, now);
+    case "week":
+      return formatRangeLabel(range, now);
+    case "month": {
+      const label = format(keyToNoon(range.startKey), "MMMM 'de' yyyy", {
+        in: inAppTz,
+        locale: ptBR,
+      });
+      return label.charAt(0).toUpperCase() + label.slice(1);
+    }
+    case "year":
+      return range.startKey.slice(0, 4);
+  }
 }

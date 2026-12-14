@@ -281,7 +281,7 @@ Navegação mobile-first. **Barra inferior:** Início · Extrato · **[+]** · R
 |---|---|
 | **Login** | E-mail e senha. Sem cadastro público. |
 | **Início** (`/`) | Entradas, saídas e saldo do mês; comparação dos gastos com o mesmo período do mês anterior (ver abaixo); top categorias; metas em atenção; contador "A categorizar"; últimos lançamentos. |
-| **Extrato** (`/extrato`) | Seletor de período (Dia / Semana / Mês / Ano / Personalizado) com setas ‹ ›, estado na URL; resumo do período; lista agrupada por dia com total diário; filtros (tipo, categoria, fixo/variável, sem categoria) e busca. |
+| **Extrato** (`/extrato`) | Seletor de período (Dia / Semana / Mês / Ano / Personalizado) com setas ‹ ›, estado na URL; resumo do período; lista agrupada por dia com total diário; filtros (tipo, categoria, fixo/variável, sem categoria) e busca pela descrição, ignorando maiúsculas e acentos. |
 | **Novo/editar lançamento** (drawer do **+**) | Saída/Entrada; nesta ordem: valor (teclado numérico, com foco), categoria (grade de ícones), descrição (opcional com categoria), data (atalhos Hoje e Ontem + outra data), fixo/variável (só saída, padrão Variável), observação. **Salvar** no cabeçalho do drawer, sempre visível com o teclado aberto. Excluir com confirmação. |
 | **Relatórios** (`/relatorios`) | Abas: **Calendário** (gasto por dia, intensidade de cor; toque abre o dia), **Entradas x Saídas** (barras por mês ou por dia + saldo), **Mensal** (por categoria, % do total, variação vs. mês anterior, fixos x variáveis). |
 | **Metas** (`/metas`) | Limite mensal por categoria, barra de progresso, quanto resta, média diária disponível (ver abaixo). Estados: ok (< 80%), atenção (80–99%), estourou (≥ 100%). |
@@ -396,3 +396,10 @@ Registro das decisões tomadas antes do início da implementação (10/12/2026).
 - Nome único por usuário e tipo entre as ativas, **ignorando maiúsculas** (`lower(name)` no índice), e gravado sem espaços nas pontas (check no banco). (§4; ver #8)
 - `color` guarda um **token da paleta** (ex.: `orange`), não um hex: a cor acompanha o tema claro/escuro. `icon` guarda o nome lucide; ícone ou cor desconhecidos caem numa etiqueta cinza. (§4; ver #8)
 - Listas em ordem alfabética pt-BR, com "Outros" no fim. (§7; ver #8)
+
+### Extrato
+- Estado na URL, em pt-BR: `periodo` (`dia`, `semana`, `mes`, `ano`, `personalizado`), `data` ou `de`/`ate`, `tipo`, `categoria` (id ou `sem`), `natureza`, `busca`, `limite`. Valor inválido cai no padrão (mês atual, sem filtros). (§6; ver #10)
+- No personalizado, as setas deslocam o intervalo pelo mesmo número de dias (01–10/12 › 11–20/12). No seletor, o rótulo é "Datas", para caber em 390 px. (§6; ver #10)
+- Botão **Hoje** no seletor, só quando o período na tela não contém hoje: volta ao período atual com o mesmo tipo de período e os mesmos filtros. No personalizado, mantém o número de dias e termina hoje. (§6; ver #10)
+- Resumo e saldo de cada dia seguem os filtros e a busca. O total do dia é o saldo (entradas − saídas) e conta todos os lançamentos do dia, mesmo quando a lista foi cortada em 200. (§6; ver #10)
+- A busca ignora maiúsculas e acentos com a extensão `unaccent` do Postgres (`unaccent(lower(...))` dos dois lados), escapando `%` e `_`. (§6; ver #10)
