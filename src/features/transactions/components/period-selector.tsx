@@ -130,7 +130,10 @@ function CustomRangeFields({
   const { startKey, endKey } = state.range;
 
   return (
-    <div className="grid grid-cols-2 gap-2">
+    // Colunas com mínimo 0: o conteúdo do campo nunca alarga a grade. Abaixo de
+    // 360 px um embaixo do outro, para a data do iOS ("14 de dez. de 2026")
+    // caber inteira.
+    <div className="grid grid-cols-1 gap-2 min-[360px]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
       <DateInput
         label="De"
         value={startKey}
@@ -184,6 +187,12 @@ function DateInput({
         className={cn(
           "h-10 w-full min-w-0 rounded-md border border-input bg-transparent px-3 text-base text-foreground shadow-xs outline-none dark:bg-input/30",
           "focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50",
+          // No Safari do iOS, a aparência nativa ignora a largura e o campo
+          // cresce até caber a data, estourando a página. Sem ela, a largura
+          // vale e o toque continua abrindo a roda de datas. A linha de baixo
+          // tira a margem direita e a centralização que o iOS põe no valor.
+          "block appearance-none [-webkit-appearance:none]",
+          "[&::-webkit-date-and-time-value]:m-0 [&::-webkit-date-and-time-value]:text-left",
         )}
       />
     </label>
