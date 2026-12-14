@@ -193,7 +193,7 @@ Content-Type: application/json
   "amount": "R$ 25,90",          // string ou número; obrigatório
   "merchant": "Padaria São José", // obrigatório
   "card": "Nubank",               // opcional
-  "occurredAt": "2026-12-10T14:30:00-03:00" // opcional; padrão = agora
+  "occurredAt": "2026-12-10T14:30:00-03:00" // opcional; ISO 8601 com fuso; padrão = agora
 }
 ```
 
@@ -206,7 +206,10 @@ Respostas (sempre JSON e sempre com `message` pronta para notificação):
 | 400 | Valor ou estabelecimento inválido, ou valor acima do limite | `⚠️ Não consegui ler o valor "abc"` |
 | 400 | Valor negativo (estorno) | `↩️ Estorno/valor negativo não registrado: -R$ 25,90` |
 | 400 | Moeda estrangeira | `🌎 Compra em moeda estrangeira não registrada: US$ 12.00. Lance manualmente em R$.` |
+| 400 | `occurredAt` fora do formato ISO 8601 com fuso | `⚠️ Data inválida` |
+| 400 | `occurredAt` mais de 5 minutos à frente de agora | `⚠️ Data no futuro` |
 | 401 | Token ausente, inválido ou revogado | `🔒 Token inválido. Gere um novo em Ajustes.` |
+| 500 | Erro inesperado (ex.: banco fora do ar) | `❌ Não consegui registrar agora. Lance manualmente.` |
 
 Corpo de sucesso: `{ id, amountCents, merchant, category: { id, name } | null, duplicate, message }`.
 
@@ -217,6 +220,10 @@ Fluxo: autenticar token → validar com Zod → converter valor (§5.4; rejeita 
 **Duplicidade:** mesmo usuário + mesmo `merchant_normalized` + mesmo `amount_cents` + `source = apple_pay`, com `created_at` nos últimos **3 minutos** (a janela é contada pelo momento do registro, não pelo `occurredAt`). Protege contra o Atalho disparar duas vezes.
 
 Efeito colateral aceito: duas compras legítimas iguais no mesmo lugar em menos de 3 minutos viram uma só. A `message` "ℹ️ Já registrado" avisa, e a segunda é lançada à mão.
+
+**Data da compra:** sem `occurredAt` (ou com ele vazio), vale o momento do registro. Uma data mais de 5 minutos à frente de agora é recusada; a folga cobre relógios fora de sincronia. Datas no passado são aceitas.
+
+**Concorrência:** a checagem de duplicidade e o insert rodam numa transação com `pg_advisory_xact_lock` por usuário + estabelecimento normalizado + valor. Se o Atalho disparar duas vezes ao mesmo tempo, a segunda chamada espera a primeira e devolve o lançamento dela como duplicado.
 
 **Segurança:** nunca logar o token nem o cabeçalho `Authorization`.
 
@@ -383,6 +390,8 @@ Registro das decisões tomadas antes do início da implementação (10/12/2026).
 - **Palavras-chave:** `99` sozinho saiu; entram `99app`, `99 pop`, `99 taxi`. `cafe`, `pet`, `metro` e `shell` ganham testes. A lista será ajustada com dados reais. (§5.5)
 - **Sem internet na hora da compra:** a compra não é registrada. Limitação aceita, documentada no guia do Atalho (#18). (§5.1)
 - **Teto de R$ 100.000,00** só no Apple Pay. Lançamento manual só precisa ser > 0. (§3.1, §5.4)
+- **`occurredAt`:** fora do ISO 8601 com fuso, 400 `⚠️ Data inválida`; mais de 5 minutos à frente de agora, 400 `⚠️ Data no futuro`. (§5.2; ver #16)
+- **Disparo duplo simultâneo:** duplicidade e insert numa transação com advisory lock (usuário + estabelecimento + valor). (§5.2; ver #16)
 
 ### Recorrentes
 - Editar uma regra afeta só ocorrências futuras; lançamentos já gerados e `last_generated_on` não mudam. (§8)

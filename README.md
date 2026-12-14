@@ -69,6 +69,19 @@ O `.env.local` precisa de `BETTER_AUTH_SECRET` e `BETTER_AUTH_URL=http://localho
 
 Todas as rotas exigem login, exceto `/login`, `/api/auth/*`, `/api/transactions/apple-pay`, `/api/cron/*`, `/api/health` e os arquivos do PWA (lista em `src/lib/auth-routes.ts`).
 
+## Registro via Apple Pay
+
+O Atalho do iPhone chama `POST /api/transactions/apple-pay` a cada compra (contrato completo em [`docs/SPEC.md` §5.2](docs/SPEC.md#52-contrato-do-endpoint)). Gere um token em **Ajustes → Tokens de API** e teste com:
+
+```bash
+curl -s -X POST http://localhost:3000/api/transactions/apple-pay \
+  -H "Authorization: Bearer dvf_SEU_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"amount": "R$ 25,90", "merchant": "Padaria São José", "card": "Nubank"}'
+```
+
+Resposta `201` com o lançamento e a `message` que o Atalho mostra na notificação (ex.: `✅ R$ 25,90 · Padaria São José · Alimentação`). Repetir a mesma compra em menos de 3 minutos devolve `200` com `"duplicate": true`. Erros também vêm em JSON com `message` (`400` para valor, estabelecimento ou data inválidos, `401` para token inválido).
+
 ## Deploy
 
 Vercel com deploy contínuo (merge na `main` → Production; PRs → Preview), funções em `gru1` (São Paulo) e migrações aplicadas no build. Configuração, variáveis por ambiente e checklist em [`docs/DEPLOY.md`](docs/DEPLOY.md).
