@@ -12,6 +12,7 @@ import {
   formatMonthYearShort,
   formatPeriodLabel,
   formatRangeLabel,
+  formatRelativeDateTime,
   formatRelativeDay,
   getCustomRange,
   getPeriodRange,
@@ -119,6 +120,35 @@ describe("formatRelativeDay", () => {
   it("inclui o ano em outro ano", () => {
     expect(formatRelativeDay(new Date("2025-12-05T15:00:00Z"), now)).toBe(
       "5 de dez de 2025",
+    );
+  });
+});
+
+describe("formatRelativeDateTime", () => {
+  const now = new Date("2026-12-11T13:00:00Z"); // 10:00 de 11/12 em SP
+
+  it("mostra a hora de São Paulo junto do dia relativo", () => {
+    expect(formatRelativeDateTime(new Date("2026-12-11T17:30:00Z"), now)).toBe(
+      "Hoje às 14:30",
+    );
+    expect(formatRelativeDateTime(new Date("2026-12-10T12:05:00Z"), now)).toBe(
+      "Ontem às 09:05",
+    );
+  });
+
+  it("usa o dia de São Paulo na virada do dia em UTC", () => {
+    // 02:59 UTC do dia 11 = 23:59 do dia 10 em São Paulo.
+    expect(formatRelativeDateTime(new Date("2026-12-11T02:59:00Z"), now)).toBe(
+      "Ontem às 23:59",
+    );
+  });
+
+  it("mostra dia e mês em dias mais antigos", () => {
+    expect(formatRelativeDateTime(new Date("2026-03-05T21:00:00Z"), now)).toBe(
+      "5 de mar às 18:00",
+    );
+    expect(formatRelativeDateTime(new Date("2025-12-05T15:00:00Z"), now)).toBe(
+      "5 de dez de 2025 às 12:00",
     );
   });
 });

@@ -1,4 +1,11 @@
-import { ChevronRight, KeyRound, LogOut, Repeat2, Tags } from "lucide-react";
+import {
+  ChevronRight,
+  KeyRound,
+  LogOut,
+  Repeat2,
+  Smartphone,
+  Tags,
+} from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 
@@ -42,6 +49,14 @@ export default function SettingsPage() {
         >
           <KeyRound className="size-5 text-muted-foreground" aria-hidden />
           <span className="flex-1">Tokens de API</span>
+          <ChevronRight className="size-4 text-muted-foreground" aria-hidden />
+        </Link>
+        <Link
+          href="/ajustes/atalho"
+          className="flex min-h-14 items-center gap-3 rounded-xl border px-3 transition-colors outline-none hover:bg-accent/60 focus-visible:ring-[3px] focus-visible:ring-ring/50"
+        >
+          <Smartphone className="size-5 text-muted-foreground" aria-hidden />
+          <span className="flex-1">Atalho do iPhone</span>
           <ChevronRight className="size-4 text-muted-foreground" aria-hidden />
         </Link>
       </section>

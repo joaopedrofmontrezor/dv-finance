@@ -127,3 +127,29 @@ export async function listStatementDayTotals(
     .where(and(...statementConditions(userId, query)))
     .groupBy(occurredOnDay, transactions.type);
 }
+
+/**
+ * Último lançamento recebido pelo Atalho do iPhone, pelo momento do registro
+ * (`created_at`), não pela data da compra. Em Ajustes → Atalho do iPhone,
+ * confirma que a automação está funcionando. O `userId` vem sempre da sessão.
+ */
+export async function getLastApplePayTransaction(userId: string) {
+  const [last] = await db
+    .select({
+      id: transactions.id,
+      amountCents: transactions.amountCents,
+      description: transactions.description,
+      createdAt: transactions.createdAt,
+    })
+    .from(transactions)
+    .where(
+      and(
+        eq(transactions.userId, userId),
+        eq(transactions.source, "apple_pay"),
+      ),
+    )
+    .orderBy(desc(transactions.createdAt))
+    .limit(1);
+
+  return last ?? null;
+}

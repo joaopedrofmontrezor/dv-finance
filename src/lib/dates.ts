@@ -90,6 +90,18 @@ export function formatRelativeDay(date: Date, now: Date = new Date()): string {
   });
 }
 
+/**
+ * Dia e hora de São Paulo, para "quando chegou": "Hoje às 14:30",
+ * "Ontem às 09:05", "10 de dez às 18:00".
+ */
+export function formatRelativeDateTime(
+  date: Date,
+  now: Date = new Date(),
+): string {
+  const time = format(date, "HH:mm", { in: inAppTz });
+  return `${formatRelativeDay(date, now)} às ${time}`;
+}
+
 /** Um dia `yyyy-mm-dd` curto, com o dia da semana: `"2026-12-10"` → `"qui, 10/12/2026"`. */
 export function formatDateKey(dateKey: string): string {
   const [year, month, day] = dateKey.split("-").map(Number);
