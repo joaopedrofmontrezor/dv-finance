@@ -1,5 +1,6 @@
-import { LogOut } from "lucide-react";
+import { ChevronRight, LogOut, Tags } from "lucide-react";
 import type { Metadata } from "next";
+import Link from "next/link";
 
 import { ThemeSelector } from "@/components/theme-selector";
 import { Button } from "@/components/ui/button";
@@ -12,6 +13,23 @@ export const metadata: Metadata = {
 export default function SettingsPage() {
   return (
     <div className="flex flex-col gap-8">
+      <section
+        aria-labelledby="finance-heading"
+        className="flex flex-col gap-3"
+      >
+        <h2 id="finance-heading" className="text-sm font-medium">
+          Finanças
+        </h2>
+        <Link
+          href="/ajustes/categorias"
+          className="flex min-h-14 items-center gap-3 rounded-xl border px-3 transition-colors outline-none hover:bg-accent/60 focus-visible:ring-[3px] focus-visible:ring-ring/50"
+        >
+          <Tags className="size-5 text-muted-foreground" aria-hidden />
+          <span className="flex-1">Categorias</span>
+          <ChevronRight className="size-4 text-muted-foreground" aria-hidden />
+        </Link>
+      </section>
+
       <section aria-labelledby="theme-heading" className="flex flex-col gap-3">
         <h2 id="theme-heading" className="text-sm font-medium">
           Tema

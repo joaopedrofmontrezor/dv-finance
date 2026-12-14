@@ -39,6 +39,34 @@ export const CATEGORY_COLORS = {
 
 export type CategoryColor = keyof typeof CATEGORY_COLORS;
 
+/** Tokens na ordem da paleta de escolha. */
+export const CATEGORY_COLOR_NAMES = Object.keys(
+  CATEGORY_COLORS,
+) as CategoryColor[];
+
+/** Nome de cada cor para leitores de tela, na paleta de escolha. */
+export const CATEGORY_COLOR_LABELS: Record<CategoryColor, string> = {
+  red: "Vermelho",
+  orange: "Laranja",
+  amber: "Âmbar",
+  yellow: "Amarelo",
+  lime: "Verde-limão",
+  green: "Verde",
+  emerald: "Esmeralda",
+  teal: "Verde-azulado",
+  cyan: "Ciano",
+  sky: "Azul-claro",
+  blue: "Azul",
+  indigo: "Anil",
+  violet: "Violeta",
+  purple: "Roxo",
+  fuchsia: "Fúcsia",
+  pink: "Rosa",
+  rose: "Rosa-avermelhado",
+  stone: "Bege-acinzentado",
+  gray: "Cinza",
+};
+
 /** Cor usada quando o token gravado não existe mais na paleta. */
 export const FALLBACK_CATEGORY_COLOR: CategoryColor = "gray";
 

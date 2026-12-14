@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 
-import { listCategoryOptions } from "@/features/categories/queries";
+import { listCategoryFilterOptions } from "@/features/categories/queries";
 import { PeriodSelector } from "@/features/transactions/components/period-selector";
 import { StatementFilters } from "@/features/transactions/components/statement-filters";
 import { StatementList } from "@/features/transactions/components/statement-list";
@@ -51,7 +51,7 @@ async function Statement({
   const [{ items, hasMore }, totals, categories] = await Promise.all([
     listStatementTransactions(user.id, query, state.limit),
     listStatementDayTotals(user.id, query),
-    listCategoryOptions(user.id),
+    listCategoryFilterOptions(user.id),
   ]);
 
   const hasFilters =
