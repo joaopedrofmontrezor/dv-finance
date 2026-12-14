@@ -257,9 +257,9 @@ O parser rejeita zero. O **endpoint do Apple Pay** também rejeita valores acima
 
 ### 5.5 Categorização automática (`suggestCategory`)
 Ordem:
-1. **Histórico:** categoria do lançamento mais recente do mesmo usuário com o mesmo `merchant_normalized` e `category_id` preenchido (ignorando categorias arquivadas).
-2. **Dica do prefixo:** se a normalização (§5.3, passo 3) devolveu uma dica (ex.: `ifd*` → `food`), usar a categoria com esse `key`.
-3. **Regras por palavra-chave:** lista ordenada em `src/features/categorization/rules.ts`, com casamento por **palavra inteira** sobre o nome normalizado, mapeando para o `key` de uma categoria padrão. As regras mais específicas vêm primeiro (ex.: "mercado livre" antes de "mercado").
+1. **Histórico:** categoria do lançamento mais recente do mesmo usuário com o mesmo `merchant_normalized` e `category_id` preenchido. Se a categoria desse lançamento estiver arquivada, vale o lançamento categorizado anterior com categoria ativa.
+2. **Dica do prefixo:** se a normalização (§5.3, passo 3) devolveu uma dica (ex.: `ifd*` → `food`), usar a categoria com esse `key`. Se ela estiver arquivada, segue para as regras.
+3. **Regras por palavra-chave:** lista ordenada em `src/features/categorization/rules.ts`, com casamento por **palavra inteira** sobre o nome normalizado, mapeando para o `key` de uma categoria padrão. As regras mais específicas vêm primeiro (ex.: "mercado livre" antes de "mercado"; Assinaturas antes de Compras, para "amazon prime video" não cair em `amazon`). Vale só a **primeira** regra que casar: se a categoria dela estiver arquivada, a compra fica sem categoria, sem tentar a regra seguinte (senão "mercado livre" com Compras arquivada viraria Mercado).
 4. **Nenhuma:** `category_id = null`; o lançamento vai para "A categorizar".
 
 Quando o usuário corrige a categoria de uma compra, as próximas no mesmo estabelecimento seguem a correção (pelo passo 1).
@@ -269,7 +269,7 @@ Regras iniciais (sugestão):
 |---|---|
 | shopping | mercado livre, amazon, shopee, magalu, magazine luiza, renner, riachuelo, c&a, zara |
 | groceries | supermercado, mercado, atacadao, assai, carrefour, pao de acucar, hortifruti, sacolao |
-| food | ifood, restaurante, lanchonete, padaria, pizzaria, burger, mcdonalds, starbucks, cafeteria, cafe, sorveteria, acai |
+| food | ifood, restaurante, lanchonete, padaria, pizzaria, burger, mcdonalds, mc donald s, mc donalds, mcdonald s, starbucks, cafeteria, cafe, sorveteria, acai |
 | transport | uber, 99app, 99 pop, 99 taxi, posto, shell, ipiranga, estacionamento, estapar, sem parar, metro |
 | health | drogaria, farmacia, droga raia, drogasil, pague menos, laboratorio, clinica |
 | subscriptions | netflix, spotify, apple com, disney, prime video, youtube |
@@ -410,6 +410,10 @@ Registro das decisões tomadas antes do início da implementação (10/12/2026).
 - Descrição opcional no lançamento manual: vazia, grava o nome da categoria. Só é obrigatória quando não há categoria ("A categorizar"). Até 100 caracteres. (§4; ver #9)
 - `occurred_at` do lançamento manual: hoje = agora; outro dia = 12:00 de São Paulo; na edição, o dia sem mudança mantém o horário. (§3.2; ver #9)
 - Fixo/variável obrigatório em saída, padrão "Variável". (§4; ver #9)
+
+### Categorização
+- Histórico: se a categoria do lançamento mais recente no estabelecimento estiver arquivada, vale o lançamento categorizado anterior com categoria ativa. (§5.5; ver #15)
+- Só a primeira regra por palavra-chave que casar conta: se a categoria dela estiver arquivada, a compra fica sem categoria, sem tentar a próxima regra. Dica de prefixo com categoria arquivada passa para as regras. (§5.5; ver #15)
 
 ### Categorias
 - Nome único por usuário e tipo entre as ativas, **ignorando maiúsculas** (`lower(name)` no índice), e gravado sem espaços nas pontas (check no banco). (§4; ver #8)
