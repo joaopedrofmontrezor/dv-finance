@@ -43,6 +43,13 @@
       "when": 1797273263387,
       "tag": "0005_recurring",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797276004532,
+      "tag": "0006_api_tokens",
+      "breakpoints": true
     }
   ]
 }
