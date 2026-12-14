@@ -71,7 +71,7 @@ Todas as rotas exigem login, exceto `/login`, `/api/auth/*`, `/api/transactions/
 
 ## Registro via Apple Pay
 
-O Atalho do iPhone chama `POST /api/transactions/apple-pay` a cada compra (contrato completo em [`docs/SPEC.md` §5.2](docs/SPEC.md#52-contrato-do-endpoint)). Gere um token em **Ajustes → Tokens de API** e teste com:
+O Atalho do iPhone chama `POST /api/transactions/apple-pay` a cada compra (contrato completo em [`docs/SPEC.md` §5.2](docs/SPEC.md#52-contrato-do-endpoint)). Para configurar o Atalho no iPhone, siga [`docs/ATALHO-IOS.md`](docs/ATALHO-IOS.md) ou a tela **Ajustes → Atalho do iPhone**, que traz a URL do endpoint, os mesmos passos e o último registro recebido. Para testar sem o iPhone, gere um token em **Ajustes → Tokens de API** e use:
 
 ```bash
 curl -s -X POST http://localhost:3000/api/transactions/apple-pay \
