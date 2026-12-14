@@ -36,6 +36,13 @@
       "when": 1797267200076,
       "tag": "0004_unaccent",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797273263387,
+      "tag": "0005_recurring",
+      "breakpoints": true
     }
   ]
 }

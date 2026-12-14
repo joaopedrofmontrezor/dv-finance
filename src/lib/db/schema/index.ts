@@ -2,4 +2,5 @@
 // reexportado aqui. As tabelas entram nas issues que as criam.
 export * from "./auth";
 export * from "./categories";
+export * from "./recurring";
 export * from "./transactions";

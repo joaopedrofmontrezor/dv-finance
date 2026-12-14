@@ -1,4 +1,5 @@
 import { cookies } from "next/headers";
+import { after } from "next/server";
 import { Suspense } from "react";
 
 import { AppHeader } from "@/components/app-shell/app-header";
@@ -8,6 +9,7 @@ import {
   type CategoryOptionsByType,
   listCategoryOptions,
 } from "@/features/categories/queries";
+import { runDailyRecurring } from "@/features/recurring/generate";
 import { TransactionDrawerProvider } from "@/features/transactions/components/transaction-drawer";
 import { HIDE_VALUES_COOKIE, parseHideValues } from "@/lib/hide-values";
 import { getSession, requireUser } from "@/lib/session";
@@ -54,9 +56,15 @@ async function loadCategoryOptions(): Promise<CategoryOptionsByType> {
 /**
  * O shell não mostra dados e é pré-renderizado; o conteúdo só aparece com a
  * sessão validada no banco (o `proxy.ts` só confere se o cookie existe).
+ *
+ * Também gera os recorrentes vencidos (SPEC §8): no máximo uma vez por dia por
+ * usuário e depois da resposta, sem atrasar a página. O que for gerado aparece
+ * na próxima navegação.
  */
 async function Authenticated({ children }: { children: React.ReactNode }) {
-  await requireUser();
+  const user = await requireUser();
+  // O `after` de um Server Component não pode ler a sessão: o id vai pronto.
+  after(() => runDailyRecurring(user.id));
   return children;
 }
 

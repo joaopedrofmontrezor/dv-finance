@@ -2,9 +2,14 @@ import { describe, expect, it } from "vitest";
 
 import {
   addDaysToKey,
+  addMonthsToKey,
+  addYearsToKey,
+  dateKeyToNoon,
   dateKeyToOccurredAt,
   formatDateKey,
   formatDayHeading,
+  formatDayMonthNumeric,
+  formatMonthYearShort,
   formatPeriodLabel,
   formatRangeLabel,
   formatRelativeDay,
@@ -366,5 +371,51 @@ describe("formatPeriodLabel", () => {
 
   it("ano", () => {
     expect(formatPeriodLabel("year", "2026-12-11", now)).toBe("2026");
+  });
+});
+
+describe("addMonthsToKey", () => {
+  it("soma meses mantendo o dia", () => {
+    expect(addMonthsToKey("2026-01-10", 1)).toBe("2026-02-10");
+    expect(addMonthsToKey("2026-11-10", 2)).toBe("2027-01-10");
+  });
+
+  it("dia 31 em mês curto cai no último dia", () => {
+    expect(addMonthsToKey("2026-01-31", 1)).toBe("2026-02-28");
+    expect(addMonthsToKey("2028-01-31", 1)).toBe("2028-02-29");
+    expect(addMonthsToKey("2026-01-31", 3)).toBe("2026-04-30");
+  });
+
+  it("subtrai meses", () => {
+    expect(addMonthsToKey("2026-03-31", -1)).toBe("2026-02-28");
+  });
+});
+
+describe("addYearsToKey", () => {
+  it("29/02 em ano não bissexto vira 28/02", () => {
+    expect(addYearsToKey("2028-02-29", 1)).toBe("2029-02-28");
+    expect(addYearsToKey("2028-02-29", 4)).toBe("2032-02-29");
+  });
+});
+
+describe("dateKeyToNoon", () => {
+  it("é 12:00 de São Paulo (15:00 UTC)", () => {
+    expect(dateKeyToNoon("2026-12-10").toISOString()).toBe(
+      "2026-12-10T15:00:00.000Z",
+    );
+  });
+});
+
+describe("formatMonthYearShort", () => {
+  it("mês abreviado em pt-BR e ano", () => {
+    expect(formatMonthYearShort("2026-03-10")).toBe("mar/2026");
+    expect(formatMonthYearShort("2026-12-01")).toBe("dez/2026");
+  });
+});
+
+describe("formatDayMonthNumeric", () => {
+  it("dia e mês, com ano opcional", () => {
+    expect(formatDayMonthNumeric("2026-03-05")).toBe("05/03");
+    expect(formatDayMonthNumeric("2026-03-05", true)).toBe("05/03/2026");
   });
 });

@@ -364,7 +364,7 @@ export function TransactionForm({
   );
 }
 
-function Field({
+export function Field({
   label,
   hint,
   htmlFor,
