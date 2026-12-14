@@ -29,6 +29,13 @@
       "when": 1797009616866,
       "tag": "0003_transactions",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797267200076,
+      "tag": "0004_unaccent",
+      "breakpoints": true
     }
   ]
 }

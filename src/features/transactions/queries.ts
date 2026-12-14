@@ -1,18 +1,20 @@
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, gte, isNull, lt, type SQL, sql } from "drizzle-orm";
 
+import { APP_TIME_ZONE, type DateRange, rangeToInstants } from "@/lib/dates";
 import { db } from "@/lib/db";
 import { categories, transactions } from "@/lib/db/schema";
+
+import { searchCondition } from "./search";
+import type { DayTypeTotal } from "./statement";
+import { type StatementFilters, UNCATEGORIZED } from "./statement-params";
 
 /** Lançamento como a lista e o formulário de edição precisam. */
 export type TransactionListItem = Awaited<
   ReturnType<typeof listRecentTransactions>
 >[number];
 
-/**
- * Últimos lançamentos do usuário, do mais recente para o mais antigo. O
- * `userId` vem sempre da sessão.
- */
-export async function listRecentTransactions(userId: string, limit = 20) {
+/** Colunas da lista, com a categoria (só se for do mesmo usuário). */
+function selectListItems(userId: string) {
   return db
     .select({
       id: transactions.id,
@@ -40,8 +42,88 @@ export async function listRecentTransactions(userId: string, limit = 20) {
         eq(categories.id, transactions.categoryId),
         eq(categories.userId, userId),
       ),
-    )
+    );
+}
+
+/** Do mais recente para o mais antigo; empate (mesmo instante) pelo cadastro. */
+const NEWEST_FIRST = [
+  desc(transactions.occurredAt),
+  desc(transactions.createdAt),
+] as const;
+
+/**
+ * Últimos lançamentos do usuário, do mais recente para o mais antigo. O
+ * `userId` vem sempre da sessão.
+ */
+export async function listRecentTransactions(userId: string, limit = 20) {
+  return selectListItems(userId)
     .where(eq(transactions.userId, userId))
-    .orderBy(desc(transactions.occurredAt), desc(transactions.createdAt))
+    .orderBy(...NEWEST_FIRST)
     .limit(limit);
+}
+
+/** O que o extrato consulta: o intervalo de dias e os filtros. */
+export type StatementQuery = { range: DateRange; filters: StatementFilters };
+
+/** Condições do extrato; sempre começa pelo usuário da sessão. */
+function statementConditions(userId: string, query: StatementQuery): SQL[] {
+  const { start, end } = rangeToInstants(query.range);
+  const { type, category, nature, search } = query.filters;
+
+  const conditions = [
+    eq(transactions.userId, userId),
+    gte(transactions.occurredAt, start),
+    lt(transactions.occurredAt, end),
+  ];
+  if (type) conditions.push(eq(transactions.type, type));
+  if (category === UNCATEGORIZED) {
+    conditions.push(isNull(transactions.categoryId));
+  } else if (category) {
+    conditions.push(eq(transactions.categoryId, category));
+  }
+  if (nature) conditions.push(eq(transactions.nature, nature));
+  if (search)
+    conditions.push(searchCondition(transactions.description, search));
+  return conditions;
+}
+
+/**
+ * Lançamentos do extrato, do mais recente para o mais antigo, até `limit`.
+ * `hasMore` diz se ficou algum de fora ("Carregar mais").
+ */
+export async function listStatementTransactions(
+  userId: string,
+  query: StatementQuery,
+  limit: number,
+) {
+  const rows = await selectListItems(userId)
+    .where(and(...statementConditions(userId, query)))
+    .orderBy(...NEWEST_FIRST)
+    .limit(limit + 1);
+
+  return { items: rows.slice(0, limit), hasMore: rows.length > limit };
+}
+
+/** Dia do lançamento em São Paulo (`yyyy-mm-dd`). Fuso fixo, escrito no SQL. */
+const occurredOnDay = sql<string>`to_char(${transactions.occurredAt} at time zone ${sql.raw(`'${APP_TIME_ZONE}'`)}, 'YYYY-MM-DD')`;
+
+/**
+ * Soma das entradas e das saídas de cada dia do extrato, com os mesmos
+ * filtros. Dá o resumo do período e o saldo de cada dia, contando todos os
+ * lançamentos, não só os carregados na lista.
+ */
+export async function listStatementDayTotals(
+  userId: string,
+  query: StatementQuery,
+): Promise<DayTypeTotal[]> {
+  return db
+    .select({
+      dateKey: occurredOnDay,
+      type: transactions.type,
+      // `sum` de integer volta como bigint (texto); cabe com folga num number.
+      totalCents: sql<number>`sum(${transactions.amountCents})`.mapWith(Number),
+    })
+    .from(transactions)
+    .where(and(...statementConditions(userId, query)))
+    .groupBy(occurredOnDay, transactions.type);
 }
