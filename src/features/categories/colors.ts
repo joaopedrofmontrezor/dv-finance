@@ -80,3 +80,15 @@ export function categoryColorClasses(color: string): string {
     isCategoryColor(color) ? color : FALLBACK_CATEGORY_COLOR
   ];
 }
+
+/**
+ * Só a classe de cor do texto do token (ex.: `text-orange-600
+ * dark:text-orange-400`), para pintar formas de gráfico com `currentColor`.
+ * Token desconhecido cai no cinza.
+ */
+export function categoryChartColorClass(color: string): string {
+  return categoryColorClasses(color)
+    .split(" ")
+    .filter((name) => /(^|:)text-/.test(name))
+    .join(" ");
+}
