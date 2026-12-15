@@ -221,7 +221,7 @@ function Ui({ children }: { children: React.ReactNode }) {
 /** Texto para digitar exatamente como está. */
 function Code({ children }: { children: React.ReactNode }) {
   return (
-    <code className="rounded bg-muted px-1 py-0.5 font-mono text-[0.8125rem] break-words">
+    <code className="rounded bg-muted px-1 py-0.5 font-mono text-[0.8125rem] wrap-break-word">
       {children}
     </code>
   );

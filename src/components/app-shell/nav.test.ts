@@ -6,6 +6,7 @@ describe("getActiveScreen", () => {
   it.each([
     ["/", "/"],
     ["/extrato", "/extrato"],
+    ["/a-categorizar", "/a-categorizar"],
     ["/relatorios", "/relatorios"],
     ["/metas", "/metas"],
     ["/ajustes", "/ajustes"],
@@ -37,6 +38,7 @@ describe("getScreenTitle", () => {
     expect(getScreenTitle("/")).toBe("Início");
     expect(getScreenTitle("/relatorios")).toBe("Relatórios");
     expect(getScreenTitle("/extrato/123")).toBe("Extrato");
+    expect(getScreenTitle("/a-categorizar")).toBe("A categorizar");
   });
 
   it("cai no nome do app fora das telas conhecidas", () => {

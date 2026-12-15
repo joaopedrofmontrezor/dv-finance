@@ -78,6 +78,12 @@ export type TransactionField = keyof TransactionFormValues;
 
 export const transactionIdSchema = z.uuid({ error: "Lançamento inválido." });
 
+/** Categorizar em um toque (lista "A categorizar"): só o lançamento e a categoria. */
+export const categorizeInputSchema = z.object({
+  transactionId: transactionIdSchema,
+  categoryId: z.uuid({ error: "Categoria inválida." }),
+});
+
 /** Primeira mensagem de erro de cada campo, para mostrar abaixo dele. */
 export function getFieldErrors(
   error: z.ZodError<TransactionInput>,

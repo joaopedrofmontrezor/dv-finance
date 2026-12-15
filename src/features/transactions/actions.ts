@@ -5,23 +5,35 @@ import { revalidatePath } from "next/cache";
 
 import { db } from "@/lib/db";
 import { categories, transactions } from "@/lib/db/schema";
+import type { TransactionType } from "@/lib/db/schema/transactions";
 import { requireUser } from "@/lib/session";
 
+import { countSimilarUncategorized } from "./queries";
 import {
   isCategoryAllowed,
   resolveDescription,
   resolveOccurredAt,
 } from "./rules";
 import {
+  categorizeInputSchema,
   getFieldErrors,
   transactionIdSchema,
   transactionInputSchema,
   type TransactionField,
   type TransactionInput,
 } from "./schemas";
+import {
+  shouldOfferApplyToSimilar,
+  type SimilarPrompt,
+  similarUncategorizedConditions,
+} from "./similar";
 
 export type TransactionActionResult =
-  | { ok: true }
+  | {
+      ok: true;
+      /** Pergunta "Aplicar a outros N lançamentos…?", quando couber (edição). */
+      similar?: SimilarPrompt | null;
+    }
   | {
       ok: false;
       error: string;
@@ -80,11 +92,18 @@ export async function updateTransaction(
   if (!parsed.success) return invalid(parsed.error);
   const input = parsed.data;
 
+  let previous: {
+    categoryId: string | null;
+    merchantNormalized: string | null;
+  };
+  let columns: ReturnType<typeof toColumns>;
+  let categoryName: string | null;
   try {
     const [current] = await db
       .select({
         occurredAt: transactions.occurredAt,
         categoryId: transactions.categoryId,
+        merchantNormalized: transactions.merchantNormalized,
       })
       .from(transactions)
       .where(
@@ -98,10 +117,11 @@ export async function updateTransaction(
     const category = await findCategory(user.id, input, current.categoryId);
     if (category === "invalid") return invalidCategory();
 
+    columns = toColumns(input, category?.name ?? null);
     const updated = await db
       .update(transactions)
       .set({
-        ...toColumns(input, category?.name ?? null),
+        ...columns,
         occurredAt: resolveOccurredAt(input.date, current.occurredAt),
       })
       .where(
@@ -112,13 +132,235 @@ export async function updateTransaction(
       )
       .returning({ id: transactions.id });
     if (updated.length === 0) return { ok: false, error: NOT_FOUND };
+
+    previous = current;
+    categoryName = category?.name ?? null;
   } catch (error) {
     console.error("[transactions] falha ao editar lançamento", error);
     return { ok: false, error: UNEXPECTED };
   }
 
+  // Já salvou: se a contagem falhar, só não pergunta.
+  const similar =
+    categoryName && input.categoryId
+      ? await buildSimilarPrompt(user.id, {
+          id: parsedId.data,
+          type: input.type,
+          merchantNormalized: previous.merchantNormalized,
+          previousCategoryId: previous.categoryId,
+          nextCategoryId: input.categoryId,
+          merchantLabel: columns.description,
+          categoryName,
+        })
+      : null;
+
   revalidatePath("/", "layout");
-  return { ok: true };
+  return { ok: true, similar };
+}
+
+export type CategorizeResult =
+  | { ok: true; categoryName: string; similar: SimilarPrompt | null }
+  | { ok: false; error: string };
+
+/**
+ * Categoriza um lançamento em um toque (lista "A categorizar"). Só muda a
+ * categoria: descrição, valor e data ficam como estão. Se houver outros sem
+ * categoria no mesmo estabelecimento, devolve a pergunta para reaplicar.
+ */
+export async function categorizeTransaction(
+  values: unknown,
+): Promise<CategorizeResult> {
+  const user = await requireUser();
+
+  const parsed = categorizeInputSchema.safeParse(values);
+  if (!parsed.success) return { ok: false, error: NOT_FOUND };
+  const { transactionId, categoryId } = parsed.data;
+
+  let current: {
+    type: TransactionType;
+    categoryId: string | null;
+    merchantNormalized: string | null;
+    description: string;
+  };
+  let categoryName: string;
+  try {
+    const [row] = await db
+      .select({
+        type: transactions.type,
+        categoryId: transactions.categoryId,
+        merchantNormalized: transactions.merchantNormalized,
+        description: transactions.description,
+      })
+      .from(transactions)
+      .where(
+        and(
+          eq(transactions.id, transactionId),
+          eq(transactions.userId, user.id),
+        ),
+      );
+    if (!row) return { ok: false, error: NOT_FOUND };
+    current = row;
+
+    const [category] = await db
+      .select({
+        id: categories.id,
+        name: categories.name,
+        type: categories.type,
+        archivedAt: categories.archivedAt,
+      })
+      .from(categories)
+      .where(
+        and(eq(categories.id, categoryId), eq(categories.userId, user.id)),
+      );
+    if (
+      !category ||
+      !isCategoryAllowed(category, current.type, current.categoryId)
+    ) {
+      return { ok: false, error: "Escolha uma categoria da lista." };
+    }
+    categoryName = category.name;
+
+    const updated = await db
+      .update(transactions)
+      .set({ categoryId })
+      .where(
+        and(
+          eq(transactions.id, transactionId),
+          eq(transactions.userId, user.id),
+        ),
+      )
+      .returning({ id: transactions.id });
+    if (updated.length === 0) return { ok: false, error: NOT_FOUND };
+  } catch (error) {
+    console.error("[transactions] falha ao categorizar lançamento", error);
+    return { ok: false, error: UNEXPECTED };
+  }
+
+  const similar = await buildSimilarPrompt(user.id, {
+    id: transactionId,
+    type: current.type,
+    merchantNormalized: current.merchantNormalized,
+    previousCategoryId: current.categoryId,
+    nextCategoryId: categoryId,
+    merchantLabel: current.description,
+    categoryName,
+  });
+
+  revalidatePath("/", "layout");
+  return { ok: true, categoryName, similar };
+}
+
+export type ApplyToSimilarResult =
+  | { ok: true; count: number; categoryName: string }
+  | { ok: false; error: string };
+
+/**
+ * "Aplicar a outros N lançamentos": leva a categoria do lançamento de
+ * referência para os outros **sem categoria** do mesmo estabelecimento e
+ * tipo. Lançamentos que já têm categoria nunca são alterados (regra em
+ * `similarUncategorizedConditions`). A categoria sai do próprio lançamento,
+ * no banco: o cliente só diz qual é ele.
+ */
+export async function applyCategoryToSimilar(
+  transactionId: unknown,
+): Promise<ApplyToSimilarResult> {
+  const user = await requireUser();
+
+  const parsedId = transactionIdSchema.safeParse(transactionId);
+  if (!parsedId.success) return { ok: false, error: NOT_FOUND };
+
+  let result: { count: number; categoryName: string };
+  try {
+    const [source] = await db
+      .select({
+        id: transactions.id,
+        type: transactions.type,
+        merchantNormalized: transactions.merchantNormalized,
+        category: {
+          id: categories.id,
+          name: categories.name,
+          type: categories.type,
+          archivedAt: categories.archivedAt,
+        },
+      })
+      .from(transactions)
+      .leftJoin(
+        categories,
+        and(
+          eq(categories.id, transactions.categoryId),
+          eq(categories.userId, user.id),
+        ),
+      )
+      .where(
+        and(
+          eq(transactions.id, parsedId.data),
+          eq(transactions.userId, user.id),
+        ),
+      );
+    if (!source) return { ok: false, error: NOT_FOUND };
+
+    // Categoria removida ou arquivada no meio do caminho: não espalha.
+    const { category } = source;
+    if (!category || !isCategoryAllowed(category, source.type)) {
+      return {
+        ok: false,
+        error: "A categoria deste lançamento mudou. Tente de novo.",
+      };
+    }
+
+    const conditions = similarUncategorizedConditions(user.id, source);
+    const updated = conditions
+      ? await db
+          .update(transactions)
+          .set({ categoryId: category.id })
+          .where(conditions)
+          .returning({ id: transactions.id })
+      : [];
+    result = { count: updated.length, categoryName: category.name };
+  } catch (error) {
+    console.error("[transactions] falha ao reaplicar categoria", error);
+    return {
+      ok: false,
+      error: "Não foi possível aplicar. Tente de novo.",
+    };
+  }
+
+  revalidatePath("/", "layout");
+  return { ok: true, ...result };
+}
+
+/**
+ * Pergunta "Aplicar a outros N…?" depois de salvar a categoria, ou `null`
+ * quando não cabe. A categoria já foi salva: se a contagem falhar, só não
+ * pergunta.
+ */
+async function buildSimilarPrompt(
+  userId: string,
+  params: {
+    id: string;
+    type: TransactionType;
+    merchantNormalized: string | null;
+    previousCategoryId: string | null;
+    nextCategoryId: string;
+    merchantLabel: string;
+    categoryName: string;
+  },
+): Promise<SimilarPrompt | null> {
+  if (!shouldOfferApplyToSimilar(params)) return null;
+
+  try {
+    const count = await countSimilarUncategorized(userId, params);
+    if (count === 0) return null;
+    return {
+      transactionId: params.id,
+      count,
+      merchantLabel: params.merchantLabel,
+      categoryName: params.categoryName,
+    };
+  } catch (error) {
+    console.error("[transactions] falha ao contar parecidos", error);
+    return null;
+  }
 }
 
 /** Exclui um lançamento do usuário da sessão. */

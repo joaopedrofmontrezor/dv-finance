@@ -4,6 +4,7 @@ import { digitsToCents } from "@/lib/money";
 
 import {
   AMOUNT_CENTS_MAX,
+  categorizeInputSchema,
   getFieldErrors,
   transactionInputSchema,
   type TransactionFormValues,
@@ -130,5 +131,27 @@ describe("transactionInputSchema", () => {
       expect(parse({ notes: " troco " }).data?.notes).toBe("troco");
       expect(errorsOf({ notes: "a".repeat(501) }).notes).toBeDefined();
     });
+  });
+});
+
+describe("categorizeInputSchema", () => {
+  const TRANSACTION_ID = "6f1c1b7e-3f2a-4d5b-9c8e-000000000001";
+
+  it("aceita lançamento e categoria", () => {
+    expect(
+      categorizeInputSchema.safeParse({
+        transactionId: TRANSACTION_ID,
+        categoryId: CATEGORY_ID,
+      }).success,
+    ).toBe(true);
+  });
+
+  it.each([
+    [{ transactionId: TRANSACTION_ID, categoryId: null }],
+    [{ transactionId: TRANSACTION_ID }],
+    [{ transactionId: "abc", categoryId: CATEGORY_ID }],
+    [{ transactionId: TRANSACTION_ID, categoryId: "abc" }],
+  ])("recusa categoria vazia ou ids inválidos: %j", (input) => {
+    expect(categorizeInputSchema.safeParse(input).success).toBe(false);
   });
 });

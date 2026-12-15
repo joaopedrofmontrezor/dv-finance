@@ -14,6 +14,8 @@ import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import type { CategoryOptionsByType } from "@/features/categories/queries";
 
 import type { TransactionListItem } from "../queries";
+import type { SimilarPrompt } from "../similar";
+import { ApplyToSimilarDialog } from "./apply-to-similar-dialog";
 import { keyboardFrame } from "./keyboard-frame";
 import { TransactionForm } from "./transaction-form";
 import { useVisualViewport } from "./use-visual-viewport";
@@ -21,6 +23,8 @@ import { useVisualViewport } from "./use-visual-viewport";
 type DrawerApi = {
   openCreate: () => void;
   openEdit: (transaction: TransactionListItem) => void;
+  /** Pergunta "Aplicar a outros N lançamentos de…?" depois de categorizar. */
+  askApplyToSimilar: (prompt: SimilarPrompt) => void;
 };
 
 const DrawerContext = createContext<DrawerApi | null>(null);
@@ -38,7 +42,9 @@ export function useTransactionDrawer(): DrawerApi {
 
 /**
  * Um só drawer de lançamento para o app: o **+** da barra inferior abre em
- * modo novo; tocar num lançamento abre em modo edição.
+ * modo novo; tocar num lançamento abre em modo edição. Também guarda o
+ * diálogo "Aplicar a outros N…", usado pelo drawer e pela lista "A
+ * categorizar".
  */
 export function TransactionDrawerProvider({
   categories,
@@ -53,6 +59,9 @@ export function TransactionDrawerProvider({
   // Remonta o formulário a cada abertura, com os campos zerados.
   const [formKey, setFormKey] = useState(0);
   const amountInputRef = useRef<HTMLInputElement>(null);
+  const [similarPrompt, setSimilarPrompt] = useState<SimilarPrompt | null>(
+    null,
+  );
   const viewport = useVisualViewport();
 
   const openCreate = useCallback(() => {
@@ -67,7 +76,10 @@ export function TransactionDrawerProvider({
     setOpen(true);
   }, []);
 
-  const api = useMemo(() => ({ openCreate, openEdit }), [openCreate, openEdit]);
+  const api = useMemo(
+    () => ({ openCreate, openEdit, askApplyToSimilar: setSimilarPrompt }),
+    [openCreate, openEdit],
+  );
 
   // Com o teclado aberto, o drawer fica preso ao topo da área visível e ocupa
   // toda a altura dela: o valor aparece no topo, o cabeçalho (com o Salvar)
@@ -109,11 +121,19 @@ export function TransactionDrawerProvider({
               categories={categories}
               transaction={transaction}
               amountInputRef={amountInputRef}
-              onDone={() => setOpen(false)}
+              onDone={(similar) => {
+                setOpen(false);
+                if (similar) setSimilarPrompt(similar);
+              }}
             />
           </Suspense>
         </SheetContent>
       </Sheet>
+
+      <ApplyToSimilarDialog
+        prompt={similarPrompt}
+        onClose={() => setSimilarPrompt(null)}
+      />
     </DrawerContext>
   );
 }

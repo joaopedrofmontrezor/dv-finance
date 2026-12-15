@@ -39,15 +39,18 @@ export function TransactionList({
 
 /**
  * Um lançamento: ícone da categoria, descrição, categoria, valor e, discretos,
- * os ícones de Apple Pay e de recorrente. Tocar abre o drawer de edição.
+ * os ícones de Apple Pay e de recorrente. Tocar abre o drawer de edição, ou o
+ * que `onSelect` mandar (ex.: escolher a categoria na lista "A categorizar").
  */
 export function TransactionRow({
   transaction,
   dayLabel,
+  onSelect,
 }: {
   transaction: TransactionListItem;
   /** Dia junto da categoria; sem ele (lista já agrupada por dia), só a categoria. */
   dayLabel?: string;
+  onSelect?: (transaction: TransactionListItem) => void;
 }) {
   const { openEdit } = useTransactionDrawer();
   const details = subtitle(transaction, dayLabel);
@@ -56,7 +59,7 @@ export function TransactionRow({
     <button
       type="button"
       aria-haspopup="dialog"
-      onClick={() => openEdit(transaction)}
+      onClick={() => (onSelect ?? openEdit)(transaction)}
       className="flex min-h-14 w-full items-center gap-3 rounded-xl px-2 py-2 text-left transition-colors outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50 active:bg-accent"
     >
       {transaction.category ? (

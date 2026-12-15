@@ -2,6 +2,8 @@
 export const SCREENS = [
   { href: "/", title: "Início" },
   { href: "/extrato", title: "Extrato" },
+  // Fora da barra inferior: chega-se pelo contador da Início.
+  { href: "/a-categorizar", title: "A categorizar" },
   { href: "/relatorios", title: "Relatórios" },
   { href: "/metas", title: "Metas" },
   { href: "/ajustes", title: "Ajustes" },

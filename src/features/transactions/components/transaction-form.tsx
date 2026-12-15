@@ -40,6 +40,7 @@ import {
   type TransactionFormValues,
   transactionInputSchema,
 } from "../schemas";
+import type { SimilarPrompt } from "../similar";
 import { CategoryPicker } from "./category-picker";
 import { DateField } from "./date-field";
 import { DeleteTransactionButton } from "./delete-transaction-button";
@@ -71,7 +72,8 @@ export function TransactionForm({
   transaction?: TransactionListItem;
   categories: CategoryOptionsByType;
   amountInputRef?: React.Ref<HTMLInputElement>;
-  onDone: () => void;
+  /** Fecha o drawer; depois de editar a categoria, pode trazer a pergunta de reaplicar. */
+  onDone: (similar?: SimilarPrompt | null) => void;
 }) {
   const isEdit = transaction !== undefined;
   const formId = useId();
@@ -172,7 +174,7 @@ export function TransactionForm({
 
       if (result.ok) {
         toast.success(isEdit ? "Lançamento atualizado." : "Lançamento salvo.");
-        onDone();
+        onDone(result.similar);
       } else if (result.fieldErrors) {
         showFieldErrors(result.fieldErrors);
       } else {
@@ -356,7 +358,7 @@ export function TransactionForm({
           <DeleteTransactionButton
             transactionId={transaction.id}
             disabled={pending}
-            onDeleted={onDone}
+            onDeleted={() => onDone()}
           />
         ) : null}
       </div>
