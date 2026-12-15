@@ -10,6 +10,7 @@ import {
   formatDayHeading,
   formatDayMonthNumeric,
   formatLongDay,
+  formatMonthShort,
   formatMonthYearShort,
   formatPeriodLabel,
   formatRangeLabel,
@@ -437,6 +438,17 @@ describe("dateKeyToNoon", () => {
     expect(dateKeyToNoon("2026-12-10").toISOString()).toBe(
       "2026-12-10T15:00:00.000Z",
     );
+  });
+});
+
+describe("formatMonthShort", () => {
+  it("mês abreviado em pt-BR", () => {
+    expect(formatMonthShort("2026-03-10")).toBe("mar");
+    expect(formatMonthShort("2026-12-31")).toBe("dez");
+  });
+
+  it("com o ano em dois dígitos", () => {
+    expect(formatMonthShort("2027-01-01", true)).toBe("jan/27");
   });
 });
 
