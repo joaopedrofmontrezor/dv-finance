@@ -167,6 +167,14 @@ export function formatMonthYearShort(dateKey: string): string {
   });
 }
 
+/** Mês abreviado: `"2026-03-10"` → `"mar"`; com `withYear`, `"mar/26"`. */
+export function formatMonthShort(dateKey: string, withYear = false): string {
+  return format(keyToNoon(dateKey), withYear ? "MMM/yy" : "MMM", {
+    in: inAppTz,
+    locale: ptBR,
+  });
+}
+
 /** Dia da semana por extenso: `"2026-12-09"` → `"quarta-feira"`. */
 export function formatWeekday(dateKey: string): string {
   return format(keyToNoon(dateKey), "EEEE", { in: inAppTz, locale: ptBR });
