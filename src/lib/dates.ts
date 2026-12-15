@@ -172,6 +172,14 @@ export function formatWeekday(dateKey: string): string {
   return format(keyToNoon(dateKey), "EEEE", { in: inAppTz, locale: ptBR });
 }
 
+/** Dia por extenso, para leitores de tela: `"2026-12-09"` → `"quarta-feira, 9 de dezembro"`. */
+export function formatLongDay(dateKey: string): string {
+  return format(keyToNoon(dateKey), "EEEE, d 'de' MMMM", {
+    in: inAppTz,
+    locale: ptBR,
+  });
+}
+
 /** Dia e mês: `"2026-03-05"` → `"05/03"`; com `withYear`, `"05/03/2026"`. */
 export function formatDayMonthNumeric(
   dateKey: string,

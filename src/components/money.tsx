@@ -1,7 +1,12 @@
 "use client";
 
 import { useHideValues } from "@/components/hide-values-provider";
-import { formatBRL, HIDDEN_MONEY } from "@/lib/money";
+import {
+  formatBRL,
+  formatCompactAmount,
+  HIDDEN_MONEY,
+  HIDDEN_MONEY_COMPACT,
+} from "@/lib/money";
 import { cn } from "@/lib/utils";
 
 const TYPE_CLASS = {
@@ -18,14 +23,21 @@ const TYPE_CLASS = {
 export function Money({
   cents,
   type,
+  compact = false,
   className,
 }: {
   cents: number;
   /** Pinta de verde (entrada) ou vermelho (saída). Sem `type`, herda a cor. */
   type?: keyof typeof TYPE_CLASS;
+  /**
+   * Formato curto e sem `R$` ("85", "1,2 mil"), para espaços pequenos. Quem
+   * usa dá o valor completo ao leitor de tela (ex.: `aria-label` do botão).
+   */
+  compact?: boolean;
   className?: string;
 }) {
   const { hidden } = useHideValues();
+  const hiddenText = compact ? HIDDEN_MONEY_COMPACT : HIDDEN_MONEY;
 
   return (
     <span
@@ -38,9 +50,11 @@ export function Money({
     >
       {hidden ? (
         <>
-          <span aria-hidden>{HIDDEN_MONEY}</span>
+          <span aria-hidden>{hiddenText}</span>
           <span className="sr-only">Valor oculto</span>
         </>
+      ) : compact ? (
+        formatCompactAmount(cents)
       ) : (
         formatBRL(cents)
       )}

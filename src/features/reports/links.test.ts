@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { categoryStatementHref } from "./links";
+import { categoryStatementHref, dayStatementHref } from "./links";
 
 describe("categoryStatementHref", () => {
   // 15/12/2026 às 10:00 em São Paulo.
@@ -27,6 +27,14 @@ describe("categoryStatementHref", () => {
     // 01/01/2027 01:00 UTC ainda é 31/12/2026 em São Paulo.
     expect(categoryStatementHref(null, new Date("2027-01-01T01:00:00Z"))).toBe(
       "/extrato?periodo=mes&data=2026-12-31&tipo=saida&categoria=sem",
+    );
+  });
+});
+
+describe("dayStatementHref", () => {
+  it("abre o extrato do dia, sem filtros", () => {
+    expect(dayStatementHref("2026-11-03")).toBe(
+      "/extrato?periodo=dia&data=2026-11-03",
     );
   });
 });

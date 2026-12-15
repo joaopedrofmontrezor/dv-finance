@@ -1,10 +1,9 @@
 "use client";
 
-import { ChevronLeft, ChevronRight } from "lucide-react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { PeriodNav } from "@/components/period-nav";
 import { SegmentedControl } from "@/components/segmented-control";
 import { isValidDateKey } from "@/lib/dates";
 import { cn } from "@/lib/utils";
@@ -30,9 +29,6 @@ const PERIOD_OPTIONS = [
   label: string;
   ariaLabel?: string;
 }[];
-
-const arrowClass =
-  "flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors outline-none hover:bg-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50";
 
 /**
  * Seletor de período do extrato: Dia / Semana / Mês / Ano / Datas, com as
@@ -68,42 +64,12 @@ export function PeriodSelector({
         }
       />
 
-      <div className="flex items-center justify-between gap-2">
-        <Link
-          href={statementHref(shiftStatement(state, -1))}
-          scroll={false}
-          aria-label="Período anterior"
-          className={arrowClass}
-        >
-          <ChevronLeft className="size-5" aria-hidden />
-        </Link>
-        <div className="flex min-w-0 flex-1 items-center justify-center gap-2">
-          <p
-            aria-live="polite"
-            className="min-w-0 truncate text-center text-base font-semibold"
-          >
-            {label}
-          </p>
-          {todayHref && (
-            <Link
-              href={todayHref}
-              scroll={false}
-              aria-label="Voltar para hoje"
-              className="flex h-9 shrink-0 items-center rounded-full border px-3 text-xs font-medium text-muted-foreground transition-colors outline-none hover:bg-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
-            >
-              Hoje
-            </Link>
-          )}
-        </div>
-        <Link
-          href={statementHref(shiftStatement(state, 1))}
-          scroll={false}
-          aria-label="Próximo período"
-          className={arrowClass}
-        >
-          <ChevronRight className="size-5" aria-hidden />
-        </Link>
-      </div>
+      <PeriodNav
+        label={label}
+        previousHref={statementHref(shiftStatement(state, -1))}
+        nextHref={statementHref(shiftStatement(state, 1))}
+        todayHref={todayHref}
+      />
 
       {state.period === "custom" && (
         <CustomRangeFields

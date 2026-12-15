@@ -6,6 +6,9 @@
 /** O que aparece no lugar de qualquer valor com o botão de olho ativo. */
 export const HIDDEN_MONEY = "R$ ••••";
 
+/** O mesmo, no formato compacto (`<Money compact>`), onde não cabe o `R$ ••••`. */
+export const HIDDEN_MONEY_COMPACT = "••";
+
 /**
  * Máximo de dígitos no campo de valor: R$ 9.999.999,99. Cabe com folga na
  * coluna `amount_cents` (`integer` do Postgres, até R$ 21.474.836,47).
@@ -21,10 +24,31 @@ const integerPtBR = new Intl.NumberFormat("pt-BR", {
   maximumFractionDigits: 0,
 });
 
+/** Até 2 algarismos significativos: `1234` → `"1,2 mil"`, `12345` → `"12 mil"`. */
+const compactPtBR = new Intl.NumberFormat("pt-BR", { notation: "compact" });
+
 function assertCents(cents: number) {
   if (!Number.isSafeInteger(cents)) {
     throw new RangeError(`Valor em centavos inválido: ${cents}`);
   }
+}
+
+/**
+ * Valor curto e sem `R$`, para espaços pequenos (células do calendário). Abaixo
+ * de R$ 1.000, reais arredondados: `8590` → `"86"`; qualquer valor que não
+ * seja zero mostra pelo menos `"1"`, para não parecer vazio. A partir de
+ * R$ 1.000, "mil" e "mi": `123456` → `"1,2 mil"`, `150000000` → `"1,5 mi"`.
+ * Quem lê a tela ouve o valor completo, por `aria-label`.
+ */
+export function formatCompactAmount(cents: number): string {
+  assertCents(cents);
+  if (cents === 0) return "0";
+
+  const abs = Math.abs(cents);
+  // Arredonda para reais sem passar por ponto flutuante: 50 centavos sobem.
+  const reais = Math.max(1, Math.floor((abs + 50) / 100));
+  const text = reais < 1000 ? String(reais) : compactPtBR.format(reais);
+  return cents < 0 ? `-${text}` : text;
 }
 
 /**
