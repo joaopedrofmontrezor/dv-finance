@@ -1,14 +1,22 @@
+import { ChevronRight } from "lucide-react";
+import Link from "next/link";
 import { Suspense } from "react";
 
+import { MonthSummary } from "@/features/reports/components/month-summary";
+import { TopCategories } from "@/features/reports/components/top-categories";
 import { RecentTransactions } from "@/features/transactions/components/recent-transactions";
 import { UncategorizedCard } from "@/features/transactions/components/uncategorized-card";
-import { requireUser } from "@/lib/session";
+import { STATEMENT_PATH } from "@/features/transactions/statement-params";
 
+/**
+ * Início (SPEC §6): visão rápida do mês atual. Cada seção carrega sozinha, e
+ * todo valor em R$ passa pelo `<Money>`, que respeita o botão de olho.
+ */
 export default function Home() {
   return (
     <div className="flex flex-1 flex-col gap-6">
-      <Suspense fallback={<p className="text-muted-foreground">Olá!</p>}>
-        <Greeting />
+      <Suspense fallback={<Loading />}>
+        <MonthSummary />
       </Suspense>
 
       {/* Só aparece com lançamentos sem categoria; carregando, não ocupa espaço. */}
@@ -16,21 +24,34 @@ export default function Home() {
         <UncategorizedCard />
       </Suspense>
 
-      {/* Provisório: o resumo do mês e o restante da tela vêm na #19. */}
+      <section aria-labelledby="top-categories" className="flex flex-col gap-3">
+        <h2 id="top-categories" className="text-base font-semibold">
+          Top categorias
+        </h2>
+        <Suspense fallback={<Loading />}>
+          <TopCategories />
+        </Suspense>
+      </section>
+
+      {/* Metas em atenção (SPEC §6): entram aqui na issue de metas. */}
+
       <section
         aria-labelledby="recent-transactions"
         className="flex flex-col gap-3"
       >
-        <h2 id="recent-transactions" className="text-base font-semibold">
-          Últimos lançamentos
-        </h2>
-        <Suspense
-          fallback={
-            <p role="status" className="text-sm text-muted-foreground">
-              Carregando…
-            </p>
-          }
-        >
+        <div className="flex items-center justify-between gap-3">
+          <h2 id="recent-transactions" className="text-base font-semibold">
+            Últimos lançamentos
+          </h2>
+          <Link
+            href={STATEMENT_PATH}
+            className="-mr-1 flex min-h-11 items-center gap-1 rounded-md pl-2 text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
+          >
+            Ver extrato
+            <ChevronRight className="size-4" aria-hidden />
+          </Link>
+        </div>
+        <Suspense fallback={<Loading />}>
           <RecentTransactions />
         </Suspense>
       </section>
@@ -38,7 +59,10 @@ export default function Home() {
   );
 }
 
-async function Greeting() {
-  const user = await requireUser();
-  return <p className="text-muted-foreground">Olá, {user.name}!</p>;
+function Loading() {
+  return (
+    <p role="status" className="text-sm text-muted-foreground">
+      Carregando…
+    </p>
+  );
 }

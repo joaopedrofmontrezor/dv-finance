@@ -4,13 +4,16 @@ import { requireUser } from "@/lib/session";
 import { listRecentTransactions } from "../queries";
 import { TransactionList } from "./transaction-list";
 
-/**
- * Lista provisória dos últimos lançamentos, para testar o cadastro. O extrato
- * (#10) e a tela Início (#19) substituem.
- */
+/** Quantos lançamentos a Início mostra; o restante fica no extrato. */
+export const RECENT_TRANSACTIONS_LIMIT = 5;
+
+/** Últimos lançamentos da Início (SPEC §6), de qualquer data. */
 export async function RecentTransactions() {
   const user = await requireUser();
-  const transactions = await listRecentTransactions(user.id);
+  const transactions = await listRecentTransactions(
+    user.id,
+    RECENT_TRANSACTIONS_LIMIT,
+  );
   const now = new Date();
 
   return (
