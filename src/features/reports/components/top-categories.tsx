@@ -1,9 +1,8 @@
-import { ChevronRight, CircleHelp } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 
 import { Money } from "@/components/money";
 import { categoryColorClasses } from "@/features/categories/colors";
-import { CategoryIcon } from "@/features/categories/components/category-icon";
 import { getPeriodRange, todayKey } from "@/lib/dates";
 import { requireUser } from "@/lib/session";
 import { cn } from "@/lib/utils";
@@ -11,6 +10,7 @@ import { cn } from "@/lib/utils";
 import { barWidthPercent } from "../bars";
 import { categoryStatementHref } from "../links";
 import { listTopExpenseCategories } from "../queries";
+import { CategoryAvatar } from "./category-avatar";
 
 /**
  * Top 5 categorias de gasto do mês atual (SPEC §6), em barras horizontais
@@ -20,10 +20,10 @@ import { listTopExpenseCategories } from "../queries";
  */
 export async function TopCategories() {
   const user = await requireUser();
-  const now = new Date();
+  const today = todayKey();
   const rows = await listTopExpenseCategories(
     user.id,
-    getPeriodRange("month", todayKey(now)),
+    getPeriodRange("month", today),
   );
 
   if (rows.length === 0) {
@@ -43,22 +43,10 @@ export async function TopCategories() {
         return (
           <li key={category?.id ?? "uncategorized"}>
             <Link
-              href={categoryStatementHref(category?.id ?? null, now)}
+              href={categoryStatementHref(category?.id ?? null, today)}
               className="flex min-h-14 items-center gap-3 rounded-xl px-2 py-2 transition-colors outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50 active:bg-accent"
             >
-              {category ? (
-                <CategoryIcon icon={category.icon} color={category.color} />
-              ) : (
-                <span
-                  aria-hidden
-                  className={cn(
-                    "inline-flex size-9 shrink-0 items-center justify-center rounded-xl",
-                    categoryColorClasses("gray"),
-                  )}
-                >
-                  <CircleHelp className="size-1/2" />
-                </span>
-              )}
+              <CategoryAvatar category={category} />
 
               <div className="flex min-w-0 flex-1 flex-col gap-1.5">
                 <div className="flex items-baseline justify-between gap-3">

@@ -6,19 +6,20 @@ import {
 } from "@/features/transactions/statement-params";
 
 /**
- * Extrato do mês atual filtrado por uma categoria, para o "Top categorias".
- * Sem categoria (`null`), filtra as saídas "A categorizar"
- * (`categoria=sem&tipo=saida`): a barra soma só saídas, e uma entrada sem
- * categoria faria o total do extrato não bater.
+ * Extrato de um mês filtrado por uma categoria, para o "Top categorias" da
+ * Início e o relatório mensal. `dateKey` é qualquer dia do mês. Sem categoria
+ * (`null`), filtra as saídas "A categorizar" (`categoria=sem&tipo=saida`): os
+ * relatórios somam só saídas, e uma entrada sem categoria faria o total do
+ * extrato não bater.
  */
 export function categoryStatementHref(
   categoryId: string | null,
-  now: Date = new Date(),
+  dateKey: string,
 ): string {
-  const currentMonth = parseStatementParams({}, now);
+  const month = parseStatementParams({ periodo: "mes", data: dateKey });
   return statementHref(
     withFilters(
-      currentMonth,
+      month,
       categoryId
         ? { category: categoryId }
         : { category: UNCATEGORIZED, type: "expense" },
