@@ -4,6 +4,7 @@ import {
   digitsToCents,
   formatBRL,
   formatCentsInput,
+  formatCompactAmount,
   HIDDEN_MONEY,
   MONEY_INPUT_MAX_DIGITS,
   parseAmountToCents,
@@ -199,5 +200,51 @@ describe("parseAmountToCents", () => {
       ok: false,
       error: "foreign_currency",
     });
+  });
+});
+
+describe("formatCompactAmount", () => {
+  it.each([
+    [8500, "85"],
+    [8590, "86"],
+    [8549, "85"],
+    [8550, "86"],
+    [100, "1"],
+    [99_949, "999"],
+  ])("abaixo de R$ 1.000, reais arredondados: %i → %s", (cents, expected) => {
+    expect(formatCompactAmount(cents)).toBe(expected);
+  });
+
+  it("valor que não é zero mostra pelo menos 1", () => {
+    expect(formatCompactAmount(1)).toBe("1");
+    expect(formatCompactAmount(49)).toBe("1");
+  });
+
+  it("zero é 0", () => {
+    expect(formatCompactAmount(0)).toBe("0");
+  });
+
+  it.each([
+    [99_950, `1${NBSP}mil`],
+    [100_000, `1${NBSP}mil`],
+    [123_456, `1,2${NBSP}mil`],
+    [1_234_567, `12${NBSP}mil`],
+    [12_345_678, `123${NBSP}mil`],
+    [150_000_000, `1,5${NBSP}mi`],
+  ])("a partir de R$ 1.000, mil e mi: %i → %s", (cents, expected) => {
+    expect(formatCompactAmount(cents)).toBe(expected);
+  });
+
+  it("não usa o prefixo R$", () => {
+    expect(formatCompactAmount(123_456)).not.toContain("R$");
+  });
+
+  it("negativo leva o sinal", () => {
+    expect(formatCompactAmount(-8590)).toBe("-86");
+    expect(formatCompactAmount(-123_456)).toBe(`-1,2${NBSP}mil`);
+  });
+
+  it("rejeita valor que não é inteiro", () => {
+    expect(() => formatCompactAmount(1.5)).toThrow(RangeError);
   });
 });

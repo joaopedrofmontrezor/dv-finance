@@ -9,6 +9,7 @@ import {
   formatDateKey,
   formatDayHeading,
   formatDayMonthNumeric,
+  formatLongDay,
   formatMonthYearShort,
   formatPeriodLabel,
   formatRangeLabel,
@@ -523,5 +524,12 @@ describe("formatShortDay", () => {
 
   it("em outro ano, mostra o ano", () => {
     expect(formatShortDay("2025-12-10", now)).toBe("10 de dez de 2025");
+  });
+});
+
+describe("formatLongDay", () => {
+  it("dia da semana, dia e mês por extenso", () => {
+    expect(formatLongDay("2026-12-09")).toBe("quarta-feira, 9 de dezembro");
+    expect(formatLongDay("2026-03-01")).toBe("domingo, 1 de março");
   });
 });

@@ -25,3 +25,8 @@ export function categoryStatementHref(
     ),
   );
 }
+
+/** Extrato de um dia só, sem filtros: o "Ver no extrato" do calendário. */
+export function dayStatementHref(dateKey: string): string {
+  return statementHref(parseStatementParams({ periodo: "dia", data: dateKey }));
+}

@@ -3,7 +3,12 @@ import { describe, expect, expectTypeOf, it } from "vitest";
 
 import { HideValuesProvider } from "@/components/hide-values-provider";
 import { Money } from "@/components/money";
-import { formatBRL, HIDDEN_MONEY } from "@/lib/money";
+import {
+  formatBRL,
+  formatCompactAmount,
+  HIDDEN_MONEY,
+  HIDDEN_MONEY_COMPACT,
+} from "@/lib/money";
 
 /** Renderiza como no servidor (SSR), com a preferência vinda do cookie. */
 async function renderSSR(node: React.ReactNode, hidden: boolean) {
@@ -56,6 +61,23 @@ describe("<Money>", () => {
       expect(expense).toContain("text-expense");
     },
   );
+
+  it("compacto mostra o número curto, sem R$", async () => {
+    const html = await renderSSR(<Money cents={123_456} compact />, false);
+
+    expect(html).toContain(formatCompactAmount(123_456));
+    expect(html).not.toContain("R$");
+  });
+
+  it("compacto oculto mostra só os pontos curtos", async () => {
+    const html = await renderSSR(<Money cents={123_456} compact />, true);
+
+    expect(html).toContain(
+      `<span aria-hidden="true">${HIDDEN_MONEY_COMPACT}</span>`,
+    );
+    expect(html).not.toContain(HIDDEN_MONEY);
+    expect(html).not.toContain("1,2");
+  });
 
   it("fora do provider, falha com mensagem clara", async () => {
     await expect(
