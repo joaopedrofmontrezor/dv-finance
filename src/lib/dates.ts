@@ -231,6 +231,23 @@ export function shiftPeriod(
   return toDateKey(shifted);
 }
 
+/** Do dia 1 do mês até o próprio dia: `"2026-12-10"` → `2026-12-01` a `2026-12-10`. */
+export function monthToDateRange(dateKey: string): DateRange {
+  return {
+    startKey: getPeriodRange("month", dateKey).startKey,
+    endKey: dateKey,
+  };
+}
+
+/**
+ * "Mesmo período do mês anterior" (SPEC §6): do dia 1 até o mesmo dia do mês
+ * anterior. Nos dias 29 a 31, se o mês anterior for mais curto, vai até o
+ * último dia dele: em 31/03, compara com 01/02–28/02.
+ */
+export function samePeriodLastMonth(dateKey: string): DateRange {
+  return monthToDateRange(addMonthsToKey(dateKey, -1));
+}
+
 /** Intervalo escolhido à mão; pontas trocadas são desinvertidas. */
 export function getCustomRange(fromKey: string, toKey: string): DateRange {
   keyToNoon(fromKey);
@@ -295,6 +312,20 @@ function formatDayMonth(dateKey: string, withYear: boolean): string {
     keyToNoon(dateKey),
     withYear ? "d 'de' MMM 'de' yyyy" : "d 'de' MMM",
     { in: inAppTz, locale: ptBR },
+  );
+}
+
+/**
+ * Dia e mês curtos: `"2026-11-10"` → `"10 de nov"`; fora do ano atual,
+ * `"10 de dez de 2025"`.
+ */
+export function formatShortDay(
+  dateKey: string,
+  now: Date = new Date(),
+): string {
+  return formatDayMonth(
+    dateKey,
+    dateKey.slice(0, 4) !== todayKey(now).slice(0, 4),
   );
 }
 

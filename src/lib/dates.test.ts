@@ -14,12 +14,15 @@ import {
   formatRangeLabel,
   formatRelativeDateTime,
   formatRelativeDay,
+  formatShortDay,
   getCustomRange,
   getPeriodRange,
   isDateKeyInRange,
   isValidDateKey,
+  monthToDateRange,
   rangeLengthInDays,
   rangeToInstants,
+  samePeriodLastMonth,
   shiftPeriod,
   shiftRange,
   toDateKey,
@@ -447,5 +450,78 @@ describe("formatDayMonthNumeric", () => {
   it("dia e mês, com ano opcional", () => {
     expect(formatDayMonthNumeric("2026-03-05")).toBe("05/03");
     expect(formatDayMonthNumeric("2026-03-05", true)).toBe("05/03/2026");
+  });
+});
+
+describe("monthToDateRange", () => {
+  it("vai do dia 1 até o próprio dia", () => {
+    expect(monthToDateRange("2026-12-10")).toEqual({
+      startKey: "2026-12-01",
+      endKey: "2026-12-10",
+    });
+  });
+
+  it("no dia 1, é um dia só", () => {
+    expect(monthToDateRange("2026-12-01")).toEqual({
+      startKey: "2026-12-01",
+      endKey: "2026-12-01",
+    });
+  });
+});
+
+describe("samePeriodLastMonth", () => {
+  it("do dia 1 até o mesmo dia do mês anterior", () => {
+    expect(samePeriodLastMonth("2026-12-10")).toEqual({
+      startKey: "2026-11-01",
+      endKey: "2026-11-10",
+    });
+  });
+
+  it("em janeiro, volta para dezembro do ano anterior", () => {
+    expect(samePeriodLastMonth("2027-01-15")).toEqual({
+      startKey: "2026-12-01",
+      endKey: "2026-12-15",
+    });
+  });
+
+  it("dias 29 a 31 param no último dia de um mês anterior mais curto", () => {
+    expect(samePeriodLastMonth("2026-03-31")).toEqual({
+      startKey: "2026-02-01",
+      endKey: "2026-02-28",
+    });
+    expect(samePeriodLastMonth("2026-03-29")).toEqual({
+      startKey: "2026-02-01",
+      endKey: "2026-02-28",
+    });
+    expect(samePeriodLastMonth("2026-05-31")).toEqual({
+      startKey: "2026-04-01",
+      endKey: "2026-04-30",
+    });
+  });
+
+  it("em ano bissexto, fevereiro vai até o dia 29", () => {
+    expect(samePeriodLastMonth("2028-03-30")).toEqual({
+      startKey: "2028-02-01",
+      endKey: "2028-02-29",
+    });
+  });
+
+  it("mês anterior mais longo não passa do mesmo dia", () => {
+    expect(samePeriodLastMonth("2026-04-30")).toEqual({
+      startKey: "2026-03-01",
+      endKey: "2026-03-30",
+    });
+  });
+});
+
+describe("formatShortDay", () => {
+  const now = new Date("2026-12-11T13:00:00Z");
+
+  it("dia e mês abreviado", () => {
+    expect(formatShortDay("2026-11-10", now)).toBe("10 de nov");
+  });
+
+  it("em outro ano, mostra o ano", () => {
+    expect(formatShortDay("2025-12-10", now)).toBe("10 de dez de 2025");
   });
 });
