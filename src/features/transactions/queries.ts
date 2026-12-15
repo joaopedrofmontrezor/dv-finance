@@ -1,10 +1,21 @@
-import { and, desc, eq, gte, isNull, lt, type SQL, sql } from "drizzle-orm";
+import {
+  and,
+  count,
+  desc,
+  eq,
+  gte,
+  isNull,
+  lt,
+  type SQL,
+  sql,
+} from "drizzle-orm";
 
 import { APP_TIME_ZONE, type DateRange, rangeToInstants } from "@/lib/dates";
 import { db } from "@/lib/db";
 import { categories, transactions } from "@/lib/db/schema";
 
 import { searchCondition } from "./search";
+import { similarUncategorizedConditions, type SimilarSource } from "./similar";
 import type { DayTypeTotal } from "./statement";
 import { type StatementFilters, UNCATEGORIZED } from "./statement-params";
 
@@ -60,6 +71,54 @@ export async function listRecentTransactions(userId: string, limit = 20) {
     .where(eq(transactions.userId, userId))
     .orderBy(...NEWEST_FIRST)
     .limit(limit);
+}
+
+/** Quantos itens a lista "A categorizar" mostra; o contador diz o total. */
+export const UNCATEGORIZED_LIST_LIMIT = 200;
+
+/** Quantos lançamentos do usuário estão "A categorizar" (sem categoria). */
+export async function countUncategorized(userId: string): Promise<number> {
+  const [row] = await db
+    .select({ total: count() })
+    .from(transactions)
+    .where(
+      and(eq(transactions.userId, userId), isNull(transactions.categoryId)),
+    );
+  return row?.total ?? 0;
+}
+
+/**
+ * Lançamentos "A categorizar" de qualquer data, do mais recente para o mais
+ * antigo. O `userId` vem sempre da sessão.
+ */
+export async function listUncategorized(
+  userId: string,
+  limit = UNCATEGORIZED_LIST_LIMIT,
+) {
+  return selectListItems(userId)
+    .where(
+      and(eq(transactions.userId, userId), isNull(transactions.categoryId)),
+    )
+    .orderBy(...NEWEST_FIRST)
+    .limit(limit);
+}
+
+/**
+ * Quantos outros lançamentos sem categoria há no mesmo estabelecimento do
+ * lançamento de referência (a regra fica em `similar.ts`).
+ */
+export async function countSimilarUncategorized(
+  userId: string,
+  source: SimilarSource,
+): Promise<number> {
+  const conditions = similarUncategorizedConditions(userId, source);
+  if (!conditions) return 0;
+
+  const [row] = await db
+    .select({ total: count() })
+    .from(transactions)
+    .where(conditions);
+  return row?.total ?? 0;
 }
 
 /** O que o extrato consulta: o intervalo de dias e os filtros. */

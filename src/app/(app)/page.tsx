@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 
 import { RecentTransactions } from "@/features/transactions/components/recent-transactions";
+import { UncategorizedCard } from "@/features/transactions/components/uncategorized-card";
 import { requireUser } from "@/lib/session";
 
 export default function Home() {
@@ -8,6 +9,11 @@ export default function Home() {
     <div className="flex flex-1 flex-col gap-6">
       <Suspense fallback={<p className="text-muted-foreground">Olá!</p>}>
         <Greeting />
+      </Suspense>
+
+      {/* Só aparece com lançamentos sem categoria; carregando, não ocupa espaço. */}
+      <Suspense fallback={null}>
+        <UncategorizedCard />
       </Suspense>
 
       {/* Provisório: o resumo do mês e o restante da tela vêm na #19. */}
