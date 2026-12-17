@@ -50,6 +50,13 @@
       "when": 1797276004532,
       "tag": "0006_api_tokens",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797510829638,
+      "tag": "0007_budgets",
+      "breakpoints": true
     }
   ]
 }

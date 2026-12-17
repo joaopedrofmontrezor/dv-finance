@@ -256,6 +256,17 @@ export function monthToDateRange(dateKey: string): DateRange {
 }
 
 /**
+ * Dias que faltam no mês, **contando o próprio dia** (SPEC §6, média diária
+ * das metas): `"2026-12-17"` → `15`; no último dia do mês, `1`.
+ */
+export function daysLeftInMonth(dateKey: string): number {
+  return rangeLengthInDays({
+    startKey: dateKey,
+    endKey: getPeriodRange("month", dateKey).endKey,
+  });
+}
+
+/**
  * "Mesmo período do mês anterior" (SPEC §6): do dia 1 até o mesmo dia do mês
  * anterior. Nos dias 29 a 31, se o mês anterior for mais curto, vai até o
  * último dia dele: em 31/03, compara com 01/02–28/02.

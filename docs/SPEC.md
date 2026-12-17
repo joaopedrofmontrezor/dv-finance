@@ -149,9 +149,11 @@ Trava da geração ao abrir o app: um upsert atômico só "ganha" na primeira ch
 |---|---|---|
 | id | uuid pk | |
 | user_id | text fk | |
-| category_id | uuid fk | categoria de saída; único por usuário |
-| limit_cents | integer | limite mensal |
+| category_id | uuid fk | categoria de saída; único por usuário (`user_id`, `category_id`) |
+| limit_cents | integer | limite mensal, > 0 (check no banco) |
 | created_at / updated_at | timestamptz | |
+
+Que a categoria é de saída, do mesmo usuário e ativa é conferido na action (o banco não cruza tabelas num check). A meta de uma categoria arquivada fica no banco, mas some da tela de Metas e da Início até a categoria ser desarquivada.
 
 ### `api_tokens`
 | Coluna | Tipo | Notas |
@@ -454,6 +456,15 @@ Registro das decisões tomadas antes do início da implementação (10/12/2026).
 - Mensal, variação por categoria: valor em R$ e %, com ↑ em vermelho (gastou mais) e ↓ em verde (gastou menos). Sem gasto na base, "Novo" no lugar do %. Categoria que só teve gasto na base vai para o fim da lista, com R$ 0 e ↓ 100%, sem fatia na rosca. Os % são inteiros, com "<1%" para valores que arredondam para zero; a soma dos % pode dar 99% ou 101%. (§6; ver #22)
 - Mensal, destaque "Maior aumento": a categoria com o maior aumento **em R$** sobre a base (o % exagera bases pequenas); categoria nova conta. Sem nenhum aumento, não aparece. Tocar numa categoria (na lista ou no destaque) abre o extrato do mês filtrado por ela; "A categorizar" filtra `categoria=sem&tipo=saida`. (§6; ver #22)
 - Mensal, botão de olho: os valores em R$ somem (inclusive o total no centro da rosca); os %, as fatias e as setas continuam. A rosca não tem tooltip nem animação e fica oculta para o leitor de tela: a lista é o equivalente acessível. (§6; ver #22)
+
+### Metas
+- Tela `/metas`, só com o mês atual (sem setas). O gasto de cada meta usa o mesmo intervalo do extrato, então bate com o extrato do mês filtrado pela categoria; a edição tem o link "Ver gastos do mês no extrato". (§4, §6; ver #23)
+- Situação só com inteiros: estourou com gasto ≥ limite; atenção com gasto ≥ 80% do limite; senão ok. O % exibido é arredondado para baixo (99,9% aparece como 99%), para nunca contradizer a situação. Cores: verde, âmbar e vermelho, com a situação também em texto ("Atenção", "Estourou"). A lógica pura fica em `src/features/budgets/progress.ts`, para o alerta do Atalho (#24) reaproveitar. (§6; ver #23)
+- Média diária disponível: o que resta ÷ dias restantes contando hoje (`daysLeftInMonth`), com os centavos arredondados para baixo; não aparece quando nada resta. Estourada, a meta mostra "Passou R$ X". (§6; ver #23)
+- Lista ordenada pelo % do limite gasto (maior primeiro, pela fração exata), empate pelo nome. Na criação, o seletor só mostra as categorias de saída ativas sem meta; na edição, só o limite muda (para trocar a categoria, exclui-se e cria-se outra). Excluir pede confirmação. (§6; ver #23)
+- Categoria arquivada: a meta some da lista e do card da Início e volta ao desarquivar; a linha fica no banco. (§4; ver #23)
+- Início: o card "Metas em atenção" (atenção ou estourou, mesma ordem da tela de Metas) fica entre "A categorizar" e "Top categorias", e some quando nenhuma meta está nesses estados. Tocar leva a `/metas`. (§6; ver #23)
+- Botão de olho: os valores em R$ somem; o %, a barra e a situação continuam. (§6; ver #23)
 
 ### Tokens de API
 - Em Ajustes → Tokens de API (`/ajustes/tokens`): gerar com nome (até 50 caracteres), listar os ativos (nome, prefixo `dvf_` + 6 caracteres, criado em, último uso) e revogar com confirmação. Revogar preenche `revoked_at` e mantém a linha; os revogados não aparecem na lista. (§4, §9; ver #13)

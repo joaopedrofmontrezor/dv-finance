@@ -6,6 +6,7 @@ import {
   addYearsToKey,
   dateKeyToNoon,
   dateKeyToOccurredAt,
+  daysLeftInMonth,
   formatDateKey,
   formatDayHeading,
   formatDayMonthNumeric,
@@ -463,6 +464,24 @@ describe("formatDayMonthNumeric", () => {
   it("dia e mês, com ano opcional", () => {
     expect(formatDayMonthNumeric("2026-03-05")).toBe("05/03");
     expect(formatDayMonthNumeric("2026-03-05", true)).toBe("05/03/2026");
+  });
+});
+
+describe("daysLeftInMonth", () => {
+  it("conta o próprio dia", () => {
+    expect(daysLeftInMonth("2026-12-17")).toBe(15);
+    expect(daysLeftInMonth("2026-12-01")).toBe(31);
+  });
+
+  it("no último dia do mês, divide por 1", () => {
+    expect(daysLeftInMonth("2026-12-31")).toBe(1);
+    expect(daysLeftInMonth("2026-11-30")).toBe(1);
+  });
+
+  it("respeita fevereiro e o ano bissexto", () => {
+    expect(daysLeftInMonth("2026-02-28")).toBe(1);
+    expect(daysLeftInMonth("2028-02-28")).toBe(2);
+    expect(daysLeftInMonth("2028-02-01")).toBe(29);
   });
 });
 

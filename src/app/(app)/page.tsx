@@ -2,6 +2,7 @@ import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { Suspense } from "react";
 
+import { BudgetAlerts } from "@/features/budgets/components/budget-alerts";
 import { MonthSummary } from "@/features/reports/components/month-summary";
 import { TopCategories } from "@/features/reports/components/top-categories";
 import { RecentTransactions } from "@/features/transactions/components/recent-transactions";
@@ -24,6 +25,11 @@ export default function Home() {
         <UncategorizedCard />
       </Suspense>
 
+      {/* Só aparece com metas em atenção ou estouradas; carregando, não ocupa espaço. */}
+      <Suspense fallback={null}>
+        <BudgetAlerts />
+      </Suspense>
+
       <section aria-labelledby="top-categories" className="flex flex-col gap-3">
         <h2 id="top-categories" className="text-base font-semibold">
           Top categorias
@@ -32,8 +38,6 @@ export default function Home() {
           <TopCategories />
         </Suspense>
       </section>
-
-      {/* Metas em atenção (SPEC §6): entram aqui na issue de metas. */}
 
       <section
         aria-labelledby="recent-transactions"
