@@ -2,6 +2,7 @@ import { revalidatePath } from "next/cache";
 import { connection } from "next/server";
 
 import { authenticateApiToken } from "@/features/api-tokens/authenticate";
+import { getCategoryBudget } from "@/features/budgets/queries";
 import { suggestCategory } from "@/features/categorization/suggest";
 import { handleApplePay, MESSAGES } from "@/features/transactions/apple-pay";
 import { recordApplePayInDb } from "@/features/transactions/apple-pay-store";
@@ -22,6 +23,13 @@ export async function POST(request: Request) {
       record: recordApplePayInDb,
       // Início, extrato e relatórios mostram o lançamento novo.
       onRecorded: () => revalidatePath("/", "layout"),
+      getBudget: getCategoryBudget,
+      // A compra já foi gravada: responde sem o alerta da meta.
+      onBudgetError: (error) =>
+        console.error(
+          "[apple-pay] falha ao buscar a meta",
+          describeError(error),
+        ),
       now: () => new Date(),
     });
     return Response.json(body, { status });

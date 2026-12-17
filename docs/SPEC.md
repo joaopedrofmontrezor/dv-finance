@@ -213,11 +213,20 @@ Respostas (sempre JSON e sempre com `message` pronta para notificação):
 | 401 | Token ausente, inválido ou revogado | `🔒 Token inválido. Gere um novo em Ajustes.` |
 | 500 | Erro inesperado (ex.: banco fora do ar) | `❌ Não consegui registrar agora. Lance manualmente.` |
 
-Corpo de sucesso: `{ id, amountCents, merchant, category: { id, name } | null, duplicate, message }`.
+Corpo de sucesso: `{ id, amountCents, merchant, category: { id, name } | null, budget: { limitCents, spentCents, percent } | null, duplicate, message }`.
+
+**Alerta de meta:** se a categoria do lançamento tem meta, `budget` traz o limite, o gasto do mês (já com a compra) e o % gasto, com as mesmas contas da tela de Metas (§6). A partir de 80% do limite, a `message` ganha uma segunda linha:
+
+```text
+✅ R$ 25,90 · Padaria São José · Alimentação
+⚠️ 85% da meta de Alimentação
+```
+
+Estourada (≥ 100%), a linha é `🚨 112% da meta de Alimentação (estourou)`. Sem categoria ou sem meta, `budget: null` e a `message` fica numa linha só.
 
 Nas mensagens de rejeição, `<valor>` é o valor como foi recebido do Atalho.
 
-Fluxo: autenticar token → validar com Zod → converter valor (§5.4; rejeita negativo, moeda estrangeira e valor acima de R$ 100.000,00) → normalizar estabelecimento (§5.3) → checar duplicidade → sugerir categoria (§5.5) → inserir (`expense`, `variable`, `apple_pay`) → montar `message`.
+Fluxo: autenticar token → validar com Zod → converter valor (§5.4; rejeita negativo, moeda estrangeira e valor acima de R$ 100.000,00) → normalizar estabelecimento (§5.3) → checar duplicidade → sugerir categoria (§5.5) → inserir (`expense`, `variable`, `apple_pay`) → buscar a meta da categoria → montar `message`.
 
 **Duplicidade:** mesmo usuário + mesmo `merchant_normalized` + mesmo `amount_cents` + `source = apple_pay`, com `created_at` nos últimos **3 minutos** (a janela é contada pelo momento do registro, não pelo `occurredAt`). Protege contra o Atalho disparar duas vezes.
 
@@ -475,3 +484,7 @@ Registro das decisões tomadas antes do início da implementação (10/12/2026).
 - Em Ajustes → Atalho do iPhone (`/ajustes/atalho`): último registro recebido via Apple Pay (pelo `created_at` do lançamento mais recente com `source = apple_pay`), URL do endpoint com botão Copiar, atalho para gerar token e o passo a passo completo em seções recolhíveis, para seguir no próprio iPhone. O guia detalhado fica em `docs/ATALHO-IOS.md`; os dois mantêm o mesmo conteúdo essencial. (§5.1, §6; ver #18)
 - A URL do endpoint sai do host da requisição (`x-forwarded-host`/`host`), sem variável nova. É de produção só quando `VERCEL_ENV = production` **e** o host é o de `BETTER_AUTH_URL`; senão (localhost, preview, URL de deploy), a tela avisa: "Esta é uma URL de teste. Configure o Atalho pelo app de produção." (Comparar só com `BETTER_AUTH_URL` não pegaria o localhost, que é o próprio `BETTER_AUTH_URL` local.) (ver #18)
 - O Atalho não envia `occurredAt`: vale a hora do registro. (§5.2; ver #18)
+- Alerta de meta na resposta: campo `budget: { limitCents, spentCents, percent } | null` e, a partir de 80%, uma segunda linha na `message` (`⚠️ 85% da meta de Alimentação`; estourada, `🚨 112% da meta de Alimentação (estourou)`). Contas de `src/features/budgets/progress.ts`, as mesmas da tela de Metas. (§5.2; ver #24)
+- A meta é a do mês do `occurredAt` do lançamento em São Paulo; como o Atalho não envia `occurredAt`, na prática é o mês atual. (§5.2; ver #24)
+- O duplicado (`ℹ️ Já registrado`) também traz `budget` e a linha do alerta: se a primeira resposta se perdeu na rede, é a única notificação que chega. (§5.2; ver #24)
+- Se a busca da meta falhar, a resposta segue `201`/`200` com `budget: null` e sem alerta. O lançamento já foi gravado, e um `500` ("Não consegui registrar") levaria a lançar a compra de novo à mão. (§5.2; ver #24)

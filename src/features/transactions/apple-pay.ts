@@ -1,6 +1,13 @@
 import { z } from "zod";
 
+import {
+  budgetPercent,
+  budgetStatus,
+  type BudgetStatus,
+} from "@/features/budgets/progress";
+import type { BudgetAmounts } from "@/features/budgets/queries";
 import type { SuggestedCategory } from "@/features/categorization/suggest";
+import { toDateKey } from "@/lib/dates";
 import type { NormalizedMerchant } from "@/lib/merchant";
 import { normalizeMerchant } from "@/lib/merchant";
 import { formatBRL, parseAmountToCents } from "@/lib/money";
@@ -75,6 +82,8 @@ export type RecordedTransaction = {
   amountCents: number;
   description: string;
   category: SuggestedCategory | null;
+  /** Define o mês da meta usado no alerta. */
+  occurredAt: Date;
 };
 
 export type RecordResult = {
@@ -102,7 +111,26 @@ export type ApplePayDeps = {
   record: RecordApplePay;
   /** Chamado só quando um lançamento novo foi inserido. */
   onRecorded: () => void;
+  /**
+   * Limite e gasto da meta da categoria no mês de `dateKey` (São Paulo), já
+   * com o lançamento gravado; `null` sem meta ou com a categoria arquivada.
+   */
+  getBudget: (
+    userId: string,
+    categoryId: string,
+    dateKey: string,
+  ) => Promise<BudgetAmounts | null>;
+  /** Falha ao buscar a meta: o lançamento já foi gravado e a resposta segue. */
+  onBudgetError: (error: unknown) => void;
   now: () => Date;
+};
+
+/** Meta da categoria no corpo de sucesso (§5.2). */
+export type ApplePayBudget = {
+  limitCents: number;
+  spentCents: number;
+  /** % do limite gasto, arredondado para baixo, como na tela de Metas. */
+  percent: number;
 };
 
 export type ApplePayResponseBody =
@@ -111,6 +139,7 @@ export type ApplePayResponseBody =
       amountCents: number;
       merchant: string;
       category: SuggestedCategory | null;
+      budget: ApplePayBudget | null;
       duplicate: boolean;
       message: string;
     }
@@ -159,6 +188,58 @@ export function duplicateMessage(transaction: RecordedTransaction): string {
   return `ℹ️ Já registrado: ${formatBRL(transaction.amountCents)} · ${transaction.description}`;
 }
 
+const BUDGET_ALERT_LINES: Record<
+  Exclude<BudgetStatus, "ok">,
+  (percent: number, category: string) => string
+> = {
+  warning: (percent, category) => `⚠️ ${percent}% da meta de ${category}`,
+  over: (percent, category) =>
+    `🚨 ${percent}% da meta de ${category} (estourou)`,
+};
+
+/**
+ * Segunda linha da notificação quando a meta está em atenção ou estourou
+ * (a partir de 80%); `null` abaixo disso. Mesmas contas da tela de Metas.
+ */
+export function budgetAlertLine(
+  categoryName: string,
+  budget: Pick<ApplePayBudget, "limitCents" | "spentCents">,
+): string | null {
+  const status = budgetStatus(budget.spentCents, budget.limitCents);
+  if (status === "ok") return null;
+  const percent = budgetPercent(budget.spentCents, budget.limitCents);
+  return BUDGET_ALERT_LINES[status](percent, categoryName);
+}
+
+/**
+ * Meta da categoria do lançamento no mês dele. Sem categoria ou sem meta,
+ * `null`. Se a consulta falhar, também `null`: o lançamento já foi gravado, e
+ * um 500 ("Não consegui registrar") faria a compra ser lançada de novo à mão.
+ */
+async function findBudget(
+  userId: string,
+  transaction: RecordedTransaction,
+  deps: ApplePayDeps,
+): Promise<ApplePayBudget | null> {
+  if (!transaction.category) return null;
+  try {
+    const amounts = await deps.getBudget(
+      userId,
+      transaction.category.id,
+      toDateKey(transaction.occurredAt),
+    );
+    if (!amounts) return null;
+    return {
+      limitCents: amounts.limitCents,
+      spentCents: amounts.spentCents,
+      percent: budgetPercent(amounts.spentCents, amounts.limitCents),
+    };
+  } catch (error) {
+    deps.onBudgetError(error);
+    return null;
+  }
+}
+
 /**
  * Nome para a descrição do lançamento: sem espaços nas pontas nem repetidos,
  * cortado no limite da coluna.
@@ -173,7 +254,8 @@ export function merchantDescription(raw: string): string {
 
 /**
  * Fluxo do §5.2: token → corpo (Zod) → valor (§5.4, com o teto) →
- * estabelecimento (§5.3) → data → duplicidade → categoria (§5.5) → insert.
+ * estabelecimento (§5.3) → data → duplicidade → categoria (§5.5) → insert →
+ * meta da categoria (alerta a partir de 80%, inclusive no duplicado).
  * Toda resposta, inclusive de erro, traz uma `message` pronta para a
  * notificação do Atalho. Erros inesperados sobem para a rota responder 500.
  *
@@ -247,6 +329,15 @@ export async function handleApplePay(
   if (!result.duplicate) deps.onRecorded();
 
   const { transaction } = result;
+  const budget = await findBudget(userId, transaction, deps);
+  const alert =
+    budget && transaction.category
+      ? budgetAlertLine(transaction.category.name, budget)
+      : null;
+  const headline = result.duplicate
+    ? duplicateMessage(transaction)
+    : recordedMessage(transaction);
+
   return {
     status: result.duplicate ? 200 : 201,
     body: {
@@ -254,10 +345,9 @@ export async function handleApplePay(
       amountCents: transaction.amountCents,
       merchant: transaction.description,
       category: transaction.category,
+      budget,
       duplicate: result.duplicate,
-      message: result.duplicate
-        ? duplicateMessage(transaction)
-        : recordedMessage(transaction),
+      message: alert ? `${headline}\n${alert}` : headline,
     },
   };
 }
