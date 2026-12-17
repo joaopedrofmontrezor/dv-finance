@@ -6,7 +6,7 @@
 
 DV Finance é um app pessoal de finanças, instalado no iPhone como PWA. A ideia nasceu de uma dor simples: esquecer de anotar os gastos.
 
-**Diferencial:** compras feitas com Apple Pay são registradas sozinhas. Uma automação do app **Atalhos** do iOS (gatilho "Transação" da Carteira) dispara quando o iPhone é aproximado da maquininha e envia o **valor**, o **estabelecimento** e o **cartão** para a API do app. Segundos depois, o gasto aparece no extrato, com a **categoria preenchida automaticamente** a partir das compras anteriores no mesmo lugar. O Atalho mostra uma notificação confirmando o registro.
+**Diferencial:** compras feitas com Apple Pay são registradas sozinhas. Uma automação do app **Atalhos** do iOS (gatilho "Carteira") dispara quando o iPhone é aproximado da maquininha e envia o **valor**, o **estabelecimento** e o **cartão** para a API do app. Segundos depois, o gasto aparece no extrato, com a **categoria preenchida automaticamente** a partir das compras anteriores no mesmo lugar. O Atalho mostra uma notificação confirmando o registro.
 
 **Usuários:** no início, só o dono do app. O modelo de dados já nasce com `user_id` em todas as tabelas e todas as consultas filtram por usuário, para permitir mais pessoas no futuro sem migração dolorosa.
 
@@ -170,11 +170,11 @@ Formato do token: `dvf_` + 32 bytes aleatórios em base64url. É exibido **uma �
 ## 5. Registro automático via Apple Pay
 
 ### 5.1 Automação no iPhone (resumo)
-1. App **Atalhos** → **Automação** → **+** → **Transação**.
-2. Escolher os cartões da Carteira e marcar **Executar Imediatamente** (sem confirmação).
+1. App **Atalhos** → **Automação** → **+** → **Carteira**.
+2. Escolher os cartões da Carteira e marcar **Executar Imediatamente** (sem confirmação). Tocar em **Seguinte** e escolher **Criar Novo Atalho**.
 3. Ações:
-   - **Obter Conteúdo do URL**: método `POST`, URL `https://<app>/api/transactions/apple-pay`, cabeçalho `Authorization: Bearer <token>`, corpo JSON com `amount` = Valor, `merchant` = Comerciante, `card` = Cartão (variáveis da entrada do atalho).
-   - **Obter Valor do Dicionário** `message` do resultado.
+   - **Obter Conteúdo do URL**: método `POST`, URL `https://<app>/api/transactions/apple-pay`, cabeçalho `Authorization: Bearer <token>`, **Pedir Corpo** em JSON com `amount` = Valor, `merchant` = Comerciante, `card` = Cartão ou Tíquete (variáveis da entrada do atalho).
+   - **Obter Valor do Dicionário** `message` de **Conteúdos do URL**.
    - **Mostrar Notificação** com esse texto.
 
 > Os nomes exatos das ações e variáveis podem variar um pouco conforme a versão do iOS. O guia detalhado fica em `docs/ATALHO-IOS.md`.
@@ -275,7 +275,7 @@ Regras iniciais (sugestão):
 | key | Palavras |
 |---|---|
 | shopping | mercado livre, amazon, shopee, magalu, magazine luiza, renner, riachuelo, c&a, zara |
-| groceries | supermercado, mercado, atacadao, assai, carrefour, pao de acucar, hortifruti, sacolao |
+| groceries | supermercado, mercado, atacadao, assai, carrefour, pao de acucar, hortifruti, sacolao, emporio |
 | food | ifood, restaurante, lanchonete, padaria, pizzaria, burger, mcdonalds, mc donald s, mc donalds, mcdonald s, starbucks, cafeteria, cafe, sorveteria, acai |
 | transport | uber, 99app, 99 pop, 99 taxi, posto, shell, ipiranga, estacionamento, estapar, sem parar, metro |
 | health | drogaria, farmacia, droga raia, drogasil, pague menos, laboratorio, clinica |

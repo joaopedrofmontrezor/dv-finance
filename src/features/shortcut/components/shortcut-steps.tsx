@@ -40,12 +40,11 @@ export function ShortcutSteps() {
             <Ui>+</Ui> (ou <Ui>Nova Automação</Ui>).
           </li>
           <li>
-            Escolha <Ui>Transação</Ui>.
+            Escolha <Ui>Carteira</Ui>.
           </li>
           <li>
-            Em <Ui>Cartão</Ui>, marque os cartões da Carteira que devem ser
-            registrados. Deixe as demais opções como estão, para valer em
-            qualquer compra.
+            Escolha os cartões da Carteira que devem ser registrados. Deixe as
+            demais opções como estão, para valer em qualquer compra.
           </li>
           <li>
             Marque <Ui>Executar Imediatamente</Ui> e desligue{" "}
@@ -53,14 +52,17 @@ export function ShortcutSteps() {
             notificações).
           </li>
           <li>
-            Toque em <Ui>Seguinte</Ui> e escolha{" "}
-            <Ui>Nova Automação em Branco</Ui>.
+            Toque em <Ui>Seguinte</Ui> e escolha <Ui>Criar Novo Atalho</Ui>. A
+            automação aparece como &ldquo;Quando eu aproximar um dos N
+            cartões…&rdquo;, e o atalho começa com &ldquo;Receber transação como
+            entrada&rdquo;.
           </li>
         </StepGroup>
 
         <StepGroup title="3. Enviar a compra para o app">
           <li>
-            Adicione a ação <Ui>Obter Conteúdo do URL</Ui>.
+            Adicione a ação <Ui>Obter Conteúdo do URL</Ui>. No atalho, ela
+            aparece como &ldquo;Obter conteúdo de [URL]&rdquo;.
           </li>
           <li>
             No lugar de <Ui>URL</Ui>, cole a <Ui>URL do endpoint</Ui> copiada
@@ -83,8 +85,8 @@ export function ShortcutSteps() {
             </FieldList>
           </li>
           <li>
-            Em <Ui>Corpo da Solicitação</Ui>, escolha <Ui>JSON</Ui> e adicione
-            três campos do tipo <Ui>Texto</Ui>:
+            Em <Ui>Pedir Corpo</Ui>, escolha <Ui>JSON</Ui> e adicione três
+            campos do tipo <Ui>Texto</Ui>:
             <FieldList>
               <li>
                 <Code>amount</Code> → variável <Ui>Valor</Ui>
@@ -93,20 +95,33 @@ export function ShortcutSteps() {
                 <Code>merchant</Code> → variável <Ui>Comerciante</Ui>
               </li>
               <li>
-                <Code>card</Code> → variável <Ui>Cartão</Ui> (opcional)
+                <Code>card</Code> → variável <Ui>Cartão ou Tíquete</Ui>{" "}
+                (opcional)
               </li>
             </FieldList>
-            Para inserir a variável, toque no campo do valor, escolha{" "}
-            <Ui>Entrada do Atalho</Ui> na barra acima do teclado, toque nela de
-            novo e escolha o item (<Ui>Valor</Ui>, <Ui>Comerciante</Ui> ou{" "}
-            <Ui>Cartão</Ui>). Não envie a data: o app usa a hora do registro.
+            Para cada campo, digite a chave à esquerda e{" "}
+            <Ui>toque no placeholder &ldquo;Texto&rdquo;, à direita</Ui>, antes
+            de inserir a variável. Depois escolha <Ui>Entrada do Atalho</Ui> na
+            barra acima do teclado, toque nela de novo e escolha o item (
+            <Ui>Valor</Ui>, <Ui>Comerciante</Ui> ou <Ui>Cartão ou Tíquete</Ui>
+            ).
+            <p className="mt-2">
+              No final, cada linha fica com a chave à esquerda e a bolinha da
+              variável à direita (<Code>amount</Code> | <Ui>Valor</Ui>). Se a
+              bolinha grudar na chave, o app responde{" "}
+              <Code>⚠️ Valor não informado</Code>.
+            </p>
+            <p className="mt-2">
+              Não envie a data: o app usa a hora do registro.
+            </p>
           </li>
         </StepGroup>
 
         <StepGroup title="4. Mostrar a confirmação">
           <li>
-            Adicione <Ui>Obter Valor do Dicionário</Ui>: obter <Ui>Valor</Ui>{" "}
-            para a chave <Code>message</Code> em <Ui>Conteúdo do URL</Ui>.
+            Adicione <Ui>Obter Valor do Dicionário</Ui>. No atalho, ela deve
+            ficar como &ldquo;Obter [Valor] para [<Code>message</Code>] em
+            [Conteúdos do URL]&rdquo;.
           </li>
           <li>
             Adicione <Ui>Mostrar Notificação</Ui> com a variável{" "}
@@ -119,7 +134,15 @@ export function ShortcutSteps() {
 
         <StepGroup title="5. Testar">
           <li>
-            Faça uma compra com Apple Pay. A notificação deve mostrar algo como{" "}
+            Sem compra: na automação, toque no <Ui>▶</Ui>. A notificação deve
+            mostrar uma mensagem <Code>⚠️</Code> do app (ex.:{" "}
+            <Code>⚠️ Estabelecimento não informado</Code>). Nada é registrado, e
+            isso prova que a URL e o token estão certos. Se vier{" "}
+            <Code>🔒 Token inválido</Code>, confira o token.
+          </li>
+          <li>
+            Com uma compra: faça uma compra com Apple Pay. A notificação deve
+            mostrar algo como{" "}
             <Code>✅ R$ 25,90 · Padaria São José · Alimentação</Code>.
           </li>
           <li>
@@ -138,11 +161,16 @@ export function ShortcutSteps() {
             errado. Gere outro e confira o <Code>Bearer </Code> com espaço.
           </li>
           <li>
-            <Code>⚠️ Dados inválidos</Code>: em <Ui>Corpo da Solicitação</Ui>,
-            escolha <Ui>JSON</Ui>.
+            <Code>⚠️ Dados inválidos</Code>: em <Ui>Pedir Corpo</Ui>, escolha{" "}
+            <Ui>JSON</Ui>.
           </li>
           <li>
-            <Code>⚠️</Code> sobre valor ou estabelecimento: confira se{" "}
+            <Code>⚠️ Valor não informado</Code>: em <Ui>Pedir Corpo</Ui>,
+            confira se a bolinha <Ui>Valor</Ui> está à direita, no lugar do{" "}
+            <Ui>Texto</Ui>, e não grudada na chave <Code>amount</Code>.
+          </li>
+          <li>
+            Outro <Code>⚠️</Code> sobre valor ou estabelecimento: confira se{" "}
             <Code>amount</Code> usa a variável <Ui>Valor</Ui> e{" "}
             <Code>merchant</Code>, a variável <Ui>Comerciante</Ui>.
           </li>

@@ -53,6 +53,7 @@ export const KEYWORD_RULES: readonly KeywordRule[] = [
       "pao de acucar",
       "hortifruti",
       "sacolao",
+      "emporio",
     ],
   },
   {
