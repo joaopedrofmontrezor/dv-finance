@@ -2,7 +2,7 @@ import { ArrowDownRight, ArrowUpRight, ChevronRight } from "lucide-react";
 import Link from "next/link";
 
 import { Money } from "@/components/money";
-import { balanceType } from "@/features/transactions/components/statement-summary";
+import { balanceType } from "@/lib/money";
 
 type Row = {
   key: string;

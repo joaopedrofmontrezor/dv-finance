@@ -2,6 +2,7 @@ import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 
 import { Money } from "@/components/money";
+import { CategoryAvatar } from "@/features/categories/components/category-avatar";
 import { categoryColorClasses } from "@/features/categories/colors";
 import { getPeriodRange, todayKey } from "@/lib/dates";
 import { requireUser } from "@/lib/session";
@@ -10,7 +11,6 @@ import { cn } from "@/lib/utils";
 import { barWidthPercent } from "../bars";
 import { categoryStatementHref } from "../links";
 import { listTopExpenseCategories } from "../queries";
-import { CategoryAvatar } from "./category-avatar";
 
 /**
  * Top 5 categorias de gasto do mês atual (SPEC §6), em barras horizontais

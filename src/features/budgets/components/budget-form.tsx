@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 
+import { Field } from "@/components/field";
 import { Money } from "@/components/money";
 import { MoneyInput } from "@/components/money-input";
 import { Button } from "@/components/ui/button";
@@ -17,7 +18,6 @@ import { CategoryIcon } from "@/features/categories/components/category-icon";
 import type { CategoryOption } from "@/features/categories/queries";
 import { categoryStatementHref } from "@/features/reports/links";
 import { CategoryPicker } from "@/features/transactions/components/category-picker";
-import { Field } from "@/features/transactions/components/transaction-form";
 
 import {
   type BudgetActionResult,

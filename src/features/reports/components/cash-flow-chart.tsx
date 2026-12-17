@@ -20,8 +20,7 @@ import {
   ChartLegendContent,
   ChartTooltip,
 } from "@/components/ui/chart";
-import { balanceType } from "@/features/transactions/components/statement-summary";
-import { formatCompactAmount } from "@/lib/money";
+import { balanceType, formatCompactAmount } from "@/lib/money";
 
 import {
   dailyAxisTicks,
