@@ -83,6 +83,7 @@ Closes #<n>
 | `pnpm db:migrate` | aplica migrações |
 | `pnpm db:studio` | Drizzle Studio |
 | `pnpm user:create` | cria um usuário (cadastro público é desabilitado) e as categorias padrão dele |
+| `pnpm user:password` | troca a senha de um usuário e encerra as sessões dele (`--env-file`) |
 | `pnpm categories:seed` | cria as categorias padrão que faltam para todos os usuários (idempotente; `--env-file`, `--yes`) |
 
 (Os comandos vão sendo criados nas primeiras issues; mantenha esta tabela atualizada.)

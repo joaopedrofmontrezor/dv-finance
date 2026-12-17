@@ -8,12 +8,13 @@
  *   pnpm categories:seed --env-file .env.prod-admin   # outro banco (ex.: Production)
  *   pnpm categories:seed --yes                        # sem pedir confirmação
  */
-import { stdin, stdout } from "node:process";
-import { createInterface } from "node:readline/promises";
+import { stdin } from "node:process";
 
+import { isYes } from "@/features/auth/cli";
 import { parseSeedCategoriesArgs } from "@/features/categories/cli";
 
 import { applyEnvFile } from "./lib/env-file";
+import { ask } from "./lib/prompt";
 
 async function main() {
   const { envFile, yes } = parseSeedCategoriesArgs(process.argv.slice(2));
@@ -47,7 +48,7 @@ async function main() {
         );
       }
       const answer = await ask("Criar as categorias que faltam? (s/N) ");
-      if (!/^s(im)?$/i.test(answer.trim())) {
+      if (!isYes(answer)) {
         console.log("Cancelado. Nada foi gravado.");
         return;
       }
@@ -60,15 +61,6 @@ async function main() {
     console.log("\nPronto.");
   } finally {
     await db.$client.end();
-  }
-}
-
-async function ask(question: string): Promise<string> {
-  const rl = createInterface({ input: stdin, output: stdout });
-  try {
-    return await rl.question(question);
-  } finally {
-    rl.close();
   }
 }
 

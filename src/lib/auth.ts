@@ -25,6 +25,15 @@ export const auth = betterAuth({
     // Renova a validade no máximo uma vez por dia de uso.
     updateAge: DAY_IN_SECONDS,
   },
+  rateLimit: {
+    // Na memória, cada instância da Vercel teria a própria contagem; no banco
+    // (tabela `rate_limit`) ela vale para todas. Regras padrão do Better Auth:
+    // 100 requisições a cada 10 s e 3 a cada 10 s no login. Só liga com
+    // `NODE_ENV=production` (Production e previews).
+    // IP do cliente: `x-forwarded-for`, que a Vercel sobrescreve com um único
+    // endereço (docs/DEPLOY.md, "Rate limit do login").
+    storage: "database",
+  },
   // Precisa ser o último plugin: grava os cookies quando a API é chamada de Server Actions.
   plugins: [nextCookies()],
 });

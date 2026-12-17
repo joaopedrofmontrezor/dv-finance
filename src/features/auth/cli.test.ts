@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { describeDatabaseUrl, parseEnvFileArg } from "./cli";
+import { describeDatabaseUrl, isYes, parseEnvFileArg } from "./cli";
 
 describe("parseEnvFileArg", () => {
   it("sem opção, usa o .env.local", () => {
@@ -60,4 +60,17 @@ describe("describeDatabaseUrl", () => {
       "DATABASE_URL inválida.",
     );
   });
+});
+
+describe("isYes", () => {
+  it.each(["s", "S", "sim", "Sim", " SIM "])("confirma com %j", (answer) => {
+    expect(isYes(answer)).toBe(true);
+  });
+
+  it.each(["", "n", "nao", "y", "yes", "si", "sim!", "s s"])(
+    "cancela com %j",
+    (answer) => {
+      expect(isYes(answer)).toBe(false);
+    },
+  );
 });
