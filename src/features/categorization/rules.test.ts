@@ -93,6 +93,8 @@ describe("matchKeywordRule", () => {
     ["AMAZON PRIME VIDEO", "subscriptions"],
     ["AMAZON MARKETPLACE", "shopping"],
     ["Pão de Açúcar", "groceries"],
+    ["Emporio Santo Ivo", "groceries"],
+    ["EMPÓRIO SANTO IVO LTDA", "groceries"],
     ["C&A", "shopping"],
     ["APPLE.COM/BILL", "subscriptions"],
     // bar ≠ barbearia
