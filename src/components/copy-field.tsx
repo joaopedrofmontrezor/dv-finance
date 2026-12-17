@@ -17,12 +17,18 @@ export function CopyField({
   value,
   copyLabel = "Copiar",
   copiedMessage = "Copiado.",
+  copyFailedHint = "Toque e segure no campo e escolha Copiar.",
+  buttonVariant = "outline",
 }: {
   label: string;
   value: string;
   copyLabel?: string;
   /** Toast de sucesso; nunca deve conter o valor. */
   copiedMessage?: string;
+  /** Como copiar à mão quando a área de transferência falha. */
+  copyFailedHint?: string;
+  /** `default` quando copiar é a ação principal da tela. */
+  buttonVariant?: "default" | "outline";
 }) {
   const fieldId = useId();
   const fieldRef = useRef<HTMLTextAreaElement>(null);
@@ -43,7 +49,7 @@ export function CopyField({
     } catch {
       selectValue();
       toast.error("Não foi possível copiar.", {
-        description: "Toque e segure no campo e escolha Copiar.",
+        description: copyFailedHint,
       });
     }
   }
@@ -65,7 +71,12 @@ export function CopyField({
         onFocus={(event) => event.currentTarget.select()}
         className="min-h-0 resize-none font-mono break-all"
       />
-      <Button type="button" variant="outline" onClick={copy} className="h-11">
+      <Button
+        type="button"
+        variant={buttonVariant}
+        onClick={copy}
+        className="h-11"
+      >
         {copied ? <Check aria-hidden /> : <Copy aria-hidden />}
         {copied ? "Copiado" : copyLabel}
       </Button>

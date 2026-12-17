@@ -12,13 +12,13 @@ import {
 
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import type { CategoryOptionsByType } from "@/features/categories/queries";
+import { keyboardFrame } from "@/lib/keyboard-frame";
+import { useVisualViewport } from "@/lib/use-visual-viewport";
 
 import type { TransactionListItem } from "../queries";
 import type { SimilarPrompt } from "../similar";
 import { ApplyToSimilarDialog } from "./apply-to-similar-dialog";
-import { keyboardFrame } from "./keyboard-frame";
 import { TransactionForm } from "./transaction-form";
-import { useVisualViewport } from "./use-visual-viewport";
 
 type DrawerApi = {
   openCreate: () => void;

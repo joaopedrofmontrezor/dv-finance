@@ -8,8 +8,8 @@ import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { CategoryIcon } from "@/features/categories/components/category-icon";
 import type { CategoryOptionsByType } from "@/features/categories/queries";
-import { keyboardFrame } from "@/features/transactions/components/keyboard-frame";
-import { useVisualViewport } from "@/features/transactions/components/use-visual-viewport";
+import { keyboardFrame } from "@/lib/keyboard-frame";
+import { useVisualViewport } from "@/lib/use-visual-viewport";
 import { cn } from "@/lib/utils";
 
 import { ruleStatusLabel } from "../occurrences";

@@ -1,6 +1,7 @@
 /**
  * Dinheiro é sempre guardado e somado em centavos inteiros (SPEC §3.1).
- * Aqui ficam só a formatação para exibir e a conversão da digitação.
+ * Aqui ficam a formatação para exibir, a conversão da digitação e a cor do
+ * saldo.
  */
 
 /** O que aparece no lugar de qualquer valor com o botão de olho ativo. */
@@ -179,4 +180,11 @@ export function parseAmountToCents(input: string | number): ParseAmountResult {
   return typeof input === "number"
     ? parseNumberAmount(input)
     : parseTextAmount(input);
+}
+
+/** Cor do saldo: verde se positivo, vermelho se negativo, neutro se zero. */
+export function balanceType(cents: number) {
+  if (cents > 0) return "income" as const;
+  if (cents < 0) return "expense" as const;
+  return undefined;
 }

@@ -7,9 +7,9 @@ import { useState, useTransition } from "react";
 import { SegmentedControl } from "@/components/segmented-control";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
-import { keyboardFrame } from "@/features/transactions/components/keyboard-frame";
-import { useVisualViewport } from "@/features/transactions/components/use-visual-viewport";
 import type { CategoryType } from "@/lib/db/schema/categories";
+import { keyboardFrame } from "@/lib/keyboard-frame";
+import { useVisualViewport } from "@/lib/use-visual-viewport";
 import { cn } from "@/lib/utils";
 
 import { categoriesHref } from "../params";

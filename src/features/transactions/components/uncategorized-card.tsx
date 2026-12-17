@@ -1,9 +1,8 @@
-import { ChevronRight, CircleHelp } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 
-import { categoryColorClasses } from "@/features/categories/colors";
+import { UncategorizedIcon } from "@/features/categories/components/uncategorized-icon";
 import { requireUser } from "@/lib/session";
-import { cn } from "@/lib/utils";
 
 import { countUncategorized } from "../queries";
 
@@ -21,15 +20,7 @@ export async function UncategorizedCard() {
       href="/a-categorizar"
       className="flex min-h-14 items-center gap-3 rounded-xl border p-3 transition-colors outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50 active:bg-accent"
     >
-      <span
-        aria-hidden
-        className={cn(
-          "inline-flex size-9 shrink-0 items-center justify-center rounded-xl",
-          categoryColorClasses("gray"),
-        )}
-      >
-        <CircleHelp className="size-1/2" />
-      </span>
+      <UncategorizedIcon />
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="text-sm font-medium">
           {total === 1

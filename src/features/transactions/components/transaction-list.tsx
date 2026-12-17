@@ -1,11 +1,9 @@
 "use client";
 
-import { CircleHelp, Repeat2, SmartphoneNfc } from "lucide-react";
+import { Repeat2, SmartphoneNfc } from "lucide-react";
 
 import { Money } from "@/components/money";
-import { CategoryIcon } from "@/features/categories/components/category-icon";
-import { categoryColorClasses } from "@/features/categories/colors";
-import { cn } from "@/lib/utils";
+import { CategoryAvatar } from "@/features/categories/components/category-avatar";
 
 import type { TransactionListItem } from "../queries";
 import { useTransactionDrawer } from "./transaction-drawer";
@@ -62,22 +60,7 @@ export function TransactionRow({
       onClick={() => (onSelect ?? openEdit)(transaction)}
       className="flex min-h-14 w-full items-center gap-3 rounded-xl px-2 py-2 text-left transition-colors outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50 active:bg-accent"
     >
-      {transaction.category ? (
-        <CategoryIcon
-          icon={transaction.category.icon}
-          color={transaction.category.color}
-        />
-      ) : (
-        <span
-          aria-hidden
-          className={cn(
-            "inline-flex size-9 shrink-0 items-center justify-center rounded-xl",
-            categoryColorClasses("gray"),
-          )}
-        >
-          <CircleHelp className="size-1/2" />
-        </span>
-      )}
+      <CategoryAvatar category={transaction.category} />
 
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="truncate text-sm font-medium">

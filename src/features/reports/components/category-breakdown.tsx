@@ -2,10 +2,10 @@ import { ChevronRight, TrendingUp } from "lucide-react";
 import Link from "next/link";
 
 import { Money } from "@/components/money";
+import { CategoryAvatar } from "@/features/categories/components/category-avatar";
 
 import { categoryStatementHref } from "../links";
 import { type CategoryRow, formatShare, UNCATEGORIZED_NAME } from "../monthly";
-import { CategoryAvatar } from "./category-avatar";
 import { CategoryChangeLabel } from "./category-change";
 
 const rowLinkClass =

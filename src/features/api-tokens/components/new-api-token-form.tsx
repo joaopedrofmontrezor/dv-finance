@@ -4,6 +4,7 @@ import { Loader2, X } from "lucide-react";
 import { useId, useState, useTransition } from "react";
 import { toast } from "sonner";
 
+import { Field } from "@/components/field";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -11,7 +12,6 @@ import {
   SheetDescription,
   SheetTitle,
 } from "@/components/ui/sheet";
-import { Field } from "@/features/transactions/components/transaction-form";
 
 import { createApiToken } from "../actions";
 import { API_TOKEN_NAME_MAX_LENGTH, apiTokenNameSchema } from "../schemas";

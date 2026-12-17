@@ -15,8 +15,8 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
-import { keyboardFrame } from "@/features/transactions/components/keyboard-frame";
-import { useVisualViewport } from "@/features/transactions/components/use-visual-viewport";
+import { keyboardFrame } from "@/lib/keyboard-frame";
+import { useVisualViewport } from "@/lib/use-visual-viewport";
 
 import { CreatedApiToken } from "./created-api-token";
 import { NewApiTokenForm } from "./new-api-token-form";

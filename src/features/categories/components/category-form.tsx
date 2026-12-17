@@ -4,10 +4,10 @@ import { Archive, ArchiveRestore, Loader2, X } from "lucide-react";
 import { useId, useState, useTransition } from "react";
 import { toast } from "sonner";
 
+import { Field } from "@/components/field";
 import { SegmentedControl } from "@/components/segmented-control";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import {
   SheetClose,
   SheetDescription,
@@ -290,38 +290,5 @@ export function CategoryForm({
         ) : null}
       </div>
     </form>
-  );
-}
-
-function Field({
-  label,
-  htmlFor,
-  error,
-  errorId,
-  children,
-}: {
-  label: string;
-  /** Sem `htmlFor`, o rótulo é só visual: o grupo tem o próprio `aria-label`. */
-  htmlFor?: string;
-  error?: string;
-  errorId: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="flex flex-col gap-2">
-      {htmlFor ? (
-        <Label htmlFor={htmlFor}>{label}</Label>
-      ) : (
-        <p aria-hidden className="text-sm leading-none font-medium">
-          {label}
-        </p>
-      )}
-      {children}
-      {error ? (
-        <p id={errorId} className="text-sm text-destructive">
-          {error}
-        </p>
-      ) : null}
-    </div>
   );
 }

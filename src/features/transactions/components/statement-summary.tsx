@@ -2,6 +2,7 @@ import { ArrowDownRight, ArrowUpRight } from "lucide-react";
 import { useId } from "react";
 
 import { Money } from "@/components/money";
+import { balanceType } from "@/lib/money";
 
 import type { StatementSummary as Summary } from "../statement";
 
@@ -73,11 +74,4 @@ export function StatementSummary({
       {children}
     </section>
   );
-}
-
-/** Cor do saldo: verde se positivo, vermelho se negativo, neutro se zero. */
-export function balanceType(cents: number) {
-  if (cents > 0) return "income" as const;
-  if (cents < 0) return "expense" as const;
-  return undefined;
 }

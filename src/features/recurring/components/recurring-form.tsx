@@ -5,6 +5,7 @@ import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 
 import { DateInput } from "@/components/date-input";
+import { Field } from "@/components/field";
 import { MoneyInput } from "@/components/money-input";
 import { SegmentedControl } from "@/components/segmented-control";
 import {
@@ -29,7 +30,6 @@ import type {
   CategoryOptionsByType,
 } from "@/features/categories/queries";
 import { CategoryPicker } from "@/features/transactions/components/category-picker";
-import { Field } from "@/features/transactions/components/transaction-form";
 import { DESCRIPTION_MAX_LENGTH } from "@/features/transactions/schemas";
 import { isValidDateKey } from "@/lib/dates";
 import type { RecurringFrequency } from "@/lib/db/schema/recurring";

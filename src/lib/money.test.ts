@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  balanceType,
   digitsToCents,
   formatBRL,
   formatCentsInput,
@@ -246,5 +247,19 @@ describe("formatCompactAmount", () => {
 
   it("rejeita valor que não é inteiro", () => {
     expect(() => formatCompactAmount(1.5)).toThrow(RangeError);
+  });
+});
+
+describe("balanceType", () => {
+  it("saldo positivo é entrada (verde)", () => {
+    expect(balanceType(1)).toBe("income");
+  });
+
+  it("saldo negativo é saída (vermelho)", () => {
+    expect(balanceType(-1)).toBe("expense");
+  });
+
+  it("saldo zero fica neutro", () => {
+    expect(balanceType(0)).toBeUndefined();
   });
 });

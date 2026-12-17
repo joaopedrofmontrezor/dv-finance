@@ -3,10 +3,10 @@ import Link from "next/link";
 import { Money } from "@/components/money";
 import { buttonVariants } from "@/components/ui/button";
 import { formatDayHeading } from "@/lib/dates";
+import { balanceType } from "@/lib/money";
 
 import type { TransactionListItem } from "../queries";
 import type { StatementDay } from "../statement";
-import { balanceType } from "./statement-summary";
 import { TransactionRow } from "./transaction-list";
 
 /**
