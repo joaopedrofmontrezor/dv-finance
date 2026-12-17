@@ -16,6 +16,7 @@
     "db:migrate": "drizzle-kit migrate",
     "db:studio": "drizzle-kit studio",
     "user:create": "tsx scripts/create-user.ts",
+    "user:password": "tsx scripts/change-password.ts",
     "categories:seed": "tsx scripts/seed-categories.ts"
   },
   "dependencies": {

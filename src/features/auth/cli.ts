@@ -1,4 +1,6 @@
-// Funções puras do script `pnpm user:create` (scripts/create-user.ts).
+// Funções puras dos scripts `pnpm user:create` (scripts/create-user.ts) e
+// `pnpm user:password` (scripts/change-password.ts). O `isYes` também é usado
+// pelo `pnpm categories:seed` (scripts/seed-categories.ts).
 
 export const DEFAULT_ENV_FILE = ".env.local";
 
@@ -39,4 +41,9 @@ export function describeDatabaseUrl(connectionString: string): string {
 
   const database = url.pathname.replace(/^\//, "");
   return database ? `${url.host}/${database}` : url.host;
+}
+
+/** Resposta da confirmação `(s/N)`: só `s` ou `sim` (sem diferenciar maiúsculas) confirma. */
+export function isYes(answer: string): boolean {
+  return /^s(im)?$/i.test(answer.trim());
 }

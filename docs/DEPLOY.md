@@ -210,9 +210,21 @@ Use o nome `.env.prod-admin`: o Next.js **não** carrega esse arquivo sozinho (e
 
    E confira que não sobrou nada: `git status` não deve mostrar o arquivo (ele é ignorado), e `ls -a | grep prod-admin` não deve listar nada.
 
-Se o script disser que o e-mail já existe, o usuário já foi criado antes: não há nada a fazer (a troca de senha não faz parte deste script).
+Se o script disser que o e-mail já existe, o usuário já foi criado antes: não há nada a fazer. Para trocar a senha, veja a próxima seção.
 
 O script também cria as **categorias padrão** do usuário (SPEC §7) e mostra quantas foram criadas.
+
+## Trocando a senha em Production
+
+Não há "esqueci a senha" no app. A senha é trocada pelo script `pnpm user:password`, com o mesmo arquivo temporário `.env.prod-admin` da seção anterior (passos 2 e 3):
+
+```bash
+pnpm user:password --env-file .env.prod-admin
+```
+
+Ele pede o e-mail e a nova senha duas vezes (sem mostrar na tela). Antes de gravar, mostra o **host do banco**, o nome e o e-mail do usuário encontrado e pede confirmação (`s/N`). **Confira se o host é o da branch `main`.** Ao confirmar, ele grava o hash da nova senha e **encerra todas as sessões** do usuário: cada aparelho (inclusive o iPhone) precisa logar de novo. Os tokens de API do Atalho continuam valendo.
+
+Se o e-mail não existir ou o usuário não tiver login por senha, o script para sem alterar nada. Apague o `.env.prod-admin` no fim.
 
 ## Categorias padrão para usuários que já existiam
 
@@ -223,6 +235,17 @@ pnpm categories:seed --env-file .env.prod-admin
 ```
 
 Ele mostra o **host do banco** e quantos usuários existem, e pede confirmação (`s/N`). Para cada usuário, só cria as categorias que faltam: rodar de novo não duplica nada (a segunda execução mostra `0 categoria(s) inserida(s)`), e categorias arquivadas não são recriadas. Apague o `.env.prod-admin` no fim.
+
+## Rate limit do login
+
+O Better Auth limita as requisições a `/api/auth/*` por IP: 3 a cada 10 s no login (`/sign-in/*`) e 100 a cada 10 s no resto. Passando do limite, a API responde `429` e a tela de login mostra "Muitas tentativas seguidas. Aguarde alguns segundos e tente de novo."
+
+- **Onde fica a contagem:** na tabela `rate_limit` do banco (`rateLimit.storage: "database"` em `src/lib/auth.ts`), compartilhada por todas as instâncias da Vercel. Na memória, cada instância teria a própria contagem e o limite seria furado.
+- **Quando vale:** só com `NODE_ENV=production`, ou seja, em Production e nas previews. No `pnpm dev` fica desligado.
+- **IP do cliente:** o Better Auth lê o `x-forwarded-for` e só confia nele quando traz **um único** endereço. A Vercel preenche esse cabeçalho com o IP público do cliente e o sobrescreve, para impedir que o cliente forje outro ([Request headers](https://vercel.com/docs/headers/request-headers)). Por isso não há configuração de `advanced.ipAddress`. Se um dia houver um proxy na frente da Vercel (ex.: Cloudflare), revise: o `x-forwarded-for` passa a vir com mais de um IP e o Better Auth ignora o cabeçalho.
+- **Sinal de problema:** se o Better Auth não conseguir descobrir o IP, ele registra nos _Logs_ o aviso `Rate limiting could not determine a client IP` e passa a usar um único contador para todo mundo (logins de aparelhos diferentes somam no mesmo limite).
+
+Para conferir em Production: na tela de login, erre a senha 4 vezes seguidas, em menos de 10 s. As três primeiras mostram "E-mail ou senha incorretos."; a quarta mostra "Muitas tentativas seguidas...". Depois de uns 10 s, o login com a senha certa funciona.
 
 ## Critérios de aceite
 

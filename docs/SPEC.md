@@ -380,6 +380,8 @@ Moradia = aluguel/condomínio; Contas = luz, água, internet, celular.
 - O service worker **não** guarda em cache páginas dinâmicas nem respostas de `/api` (são dados financeiros).
 - Sessão longa (~60 dias), para não precisar logar toda hora no iPhone.
 - Cadastro público desabilitado; usuários são criados por script (`pnpm user:create`). Conferir na documentação do Better Auth se o `disableSignUp` bloqueia também a criação pelo servidor; se bloquear, o script cria o usuário pelo adapter, usando a função de hash de senha do próprio Better Auth.
+- Troca de senha por script (`pnpm user:password`): grava o hash pelo adapter do Better Auth e encerra todas as sessões do usuário. Não há "esqueci a senha" no app.
+- Rate limit do Better Auth com as regras padrão (3 tentativas de login a cada 10 s por IP), com a contagem no banco (tabela `rate_limit`), para valer em todas as instâncias da Vercel. O IP vem do `x-forwarded-for`, que a Vercel sobrescreve. (ver #36)
 - Nas previews da Vercel, a URL base do Better Auth vem da URL dinâmica da Vercel e/ou os domínios de preview **do projeto** entram em `trustedOrigins` (não liberar `*.vercel.app` inteiro).
 
 ## 10. Fora do escopo (por enquanto)
