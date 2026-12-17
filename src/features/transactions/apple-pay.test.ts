@@ -1,11 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 
 import type { SuggestedCategory } from "@/features/categorization/suggest";
+import { toDateKey } from "@/lib/dates";
 
 import {
   APPLE_PAY_MAX_CENTS,
   type ApplePayDeps,
   type ApplePayEntry,
+  budgetAlertLine,
   handleApplePay,
   MESSAGES,
   merchantDescription,
@@ -30,10 +32,16 @@ function request(body: unknown, authorization = `Bearer ${TOKEN}`) {
 /**
  * Banco falso: guarda os lançamentos com o `createdAt` do relógio do teste e
  * aplica a regra de duplicidade como a consulta real (mesmo usuário,
- * estabelecimento normalizado e valor, nos últimos 3 minutos).
+ * estabelecimento normalizado e valor, nos últimos 3 minutos). As metas
+ * (`budgets`: id da categoria → limite) somam o gasto do mês em São Paulo.
  */
 function setup(
-  options: { category?: SuggestedCategory | null; userId?: string | null } = {},
+  options: {
+    category?: SuggestedCategory | null;
+    userId?: string | null;
+    budgets?: Record<string, number>;
+    budgetError?: Error;
+  } = {},
 ) {
   let clock = NOW;
   const rows: (ApplePayEntry & {
@@ -69,12 +77,33 @@ function setup(
   const onRecorded = vi.fn();
   const userId = options.userId === undefined ? "user-1" : options.userId;
 
+  const getBudget = vi.fn<ApplePayDeps["getBudget"]>(
+    async (owner, categoryId, dateKey) => {
+      if (options.budgetError) throw options.budgetError;
+      const limitCents = options.budgets?.[categoryId];
+      if (limitCents === undefined) return null;
+      const month = dateKey.slice(0, 7);
+      const spentCents = rows
+        .filter(
+          (row) =>
+            row.userId === owner &&
+            row.category?.id === categoryId &&
+            toDateKey(row.occurredAt).startsWith(month),
+        )
+        .reduce((sum, row) => sum + row.amountCents, 0);
+      return { limitCents, spentCents };
+    },
+  );
+  const onBudgetError = vi.fn();
+
   const deps: ApplePayDeps = {
     authenticate: async (req) =>
       req.headers.get("authorization") === `Bearer ${TOKEN}` ? userId : null,
     suggestCategory,
     record,
     onRecorded,
+    getBudget,
+    onBudgetError,
     now: () => clock,
   };
 
@@ -84,6 +113,8 @@ function setup(
     record,
     suggestCategory,
     onRecorded,
+    getBudget,
+    onBudgetError,
     advance(ms: number) {
       clock = new Date(clock.getTime() + ms);
     },
@@ -108,6 +139,7 @@ describe("handleApplePay: sucesso", () => {
       amountCents: 2590,
       merchant: "PADARIA SÃO JOSÉ LTDA",
       category: FOOD,
+      budget: null,
       duplicate: false,
       message: `✅ R$${NBSP}25,90 · PADARIA SÃO JOSÉ LTDA · Alimentação`,
     });
@@ -227,6 +259,7 @@ describe("handleApplePay: duplicidade", () => {
       amountCents: 2590,
       merchant: "PADARIA SÃO JOSÉ LTDA",
       category: FOOD,
+      budget: null,
       duplicate: true,
       message: `ℹ️ Já registrado: R$${NBSP}25,90 · PADARIA SÃO JOSÉ LTDA`,
     });
@@ -265,6 +298,144 @@ describe("handleApplePay: duplicidade", () => {
     );
 
     expect(result.status).toBe(201);
+  });
+});
+
+describe("handleApplePay: meta", () => {
+  const HEADLINE = `✅ R$${NBSP}25,90 · PADARIA SÃO JOSÉ LTDA · Alimentação`;
+
+  it("abaixo de 80% devolve a meta sem alerta na message", async () => {
+    const ctx = setup({ budgets: { [FOOD.id]: 10000 } });
+
+    const result = await handleApplePay(request(PURCHASE), ctx.deps);
+
+    expect(result.status).toBe(201);
+    expect(result.body).toMatchObject({
+      budget: { limitCents: 10000, spentCents: 2590, percent: 25 },
+      message: HEADLINE,
+    });
+    expect(ctx.getBudget).toHaveBeenCalledWith("user-1", FOOD.id, "2026-12-14");
+  });
+
+  it("a partir de 80%, a message ganha a linha de atenção", async () => {
+    const ctx = setup({ budgets: { [FOOD.id]: 3000 } });
+
+    const result = await handleApplePay(request(PURCHASE), ctx.deps);
+
+    expect(result.body).toMatchObject({
+      budget: { limitCents: 3000, spentCents: 2590, percent: 86 },
+      message: `${HEADLINE}\n⚠️ 86% da meta de Alimentação`,
+    });
+  });
+
+  it("estourada, a message ganha a linha de estouro", async () => {
+    const ctx = setup({ budgets: { [FOOD.id]: 2000 } });
+
+    const result = await handleApplePay(request(PURCHASE), ctx.deps);
+
+    expect(result.body).toMatchObject({
+      budget: { limitCents: 2000, spentCents: 2590, percent: 129 },
+      message: `${HEADLINE}\n🚨 129% da meta de Alimentação (estourou)`,
+    });
+  });
+
+  it("soma as compras anteriores do mês", async () => {
+    const ctx = setup({ budgets: { [FOOD.id]: 10000 } });
+    await handleApplePay(request({ ...PURCHASE, amount: "50" }), ctx.deps);
+
+    const result = await handleApplePay(
+      request({ ...PURCHASE, amount: "30" }),
+      ctx.deps,
+    );
+
+    expect(result.body).toMatchObject({
+      budget: { limitCents: 10000, spentCents: 8000, percent: 80 },
+      message: `✅ R$${NBSP}30,00 · PADARIA SÃO JOSÉ LTDA · Alimentação\n⚠️ 80% da meta de Alimentação`,
+    });
+  });
+
+  it("usa o mês do occurredAt em São Paulo", async () => {
+    const ctx = setup({ budgets: { [FOOD.id]: 3000 } });
+    await handleApplePay(request({ ...PURCHASE, amount: "20" }), ctx.deps);
+
+    // 01/12 02:30 em UTC, mas ainda 30/11 em São Paulo.
+    const result = await handleApplePay(
+      request({ ...PURCHASE, occurredAt: "2026-11-30T23:30:00-03:00" }),
+      ctx.deps,
+    );
+
+    expect(ctx.getBudget).toHaveBeenLastCalledWith(
+      "user-1",
+      FOOD.id,
+      "2026-11-30",
+    );
+    expect(result.body).toMatchObject({
+      budget: { limitCents: 3000, spentCents: 2590, percent: 86 },
+    });
+  });
+
+  it("o duplicado também traz a meta e o alerta", async () => {
+    const ctx = setup({ budgets: { [FOOD.id]: 3000 } });
+    await handleApplePay(request(PURCHASE), ctx.deps);
+
+    const result = await handleApplePay(request(PURCHASE), ctx.deps);
+
+    expect(result.status).toBe(200);
+    expect(result.body).toMatchObject({
+      duplicate: true,
+      budget: { limitCents: 3000, spentCents: 2590, percent: 86 },
+      message: `ℹ️ Já registrado: R$${NBSP}25,90 · PADARIA SÃO JOSÉ LTDA\n⚠️ 86% da meta de Alimentação`,
+    });
+  });
+
+  it("sem categoria, não busca a meta", async () => {
+    const ctx = setup({ category: null, budgets: { [FOOD.id]: 1000 } });
+
+    const result = await handleApplePay(request(PURCHASE), ctx.deps);
+
+    expect(result.body).toMatchObject({ budget: null });
+    expect(ctx.getBudget).not.toHaveBeenCalled();
+  });
+
+  it("categoria sem meta devolve budget null", async () => {
+    const ctx = setup({ budgets: { "cat-outra": 1000 } });
+
+    const result = await handleApplePay(request(PURCHASE), ctx.deps);
+
+    expect(result.body).toMatchObject({ budget: null, message: HEADLINE });
+  });
+
+  it("se a busca da meta falhar, a compra continua registrada (201, sem alerta)", async () => {
+    const error = new Error("banco fora do ar");
+    const ctx = setup({ budgets: { [FOOD.id]: 1000 }, budgetError: error });
+
+    const result = await handleApplePay(request(PURCHASE), ctx.deps);
+
+    expect(result.status).toBe(201);
+    expect(result.body).toMatchObject({ budget: null, message: HEADLINE });
+    expect(ctx.onBudgetError).toHaveBeenCalledWith(error);
+    expect(ctx.rows).toHaveLength(1);
+  });
+});
+
+describe("budgetAlertLine", () => {
+  it.each([
+    [7999, null],
+    [8000, "⚠️ 80% da meta de Alimentação"],
+    [9990, "⚠️ 99% da meta de Alimentação"],
+    [9999, "⚠️ 99% da meta de Alimentação"],
+    [10000, "🚨 100% da meta de Alimentação (estourou)"],
+    [11250, "🚨 112% da meta de Alimentação (estourou)"],
+  ])("gasto de %i num limite de 10000 → %j", (spentCents, expected) => {
+    expect(
+      budgetAlertLine("Alimentação", { limitCents: 10000, spentCents }),
+    ).toBe(expected);
+  });
+
+  it("sem gasto, nada", () => {
+    expect(
+      budgetAlertLine("Alimentação", { limitCents: 10000, spentCents: 0 }),
+    ).toBeNull();
   });
 });
 

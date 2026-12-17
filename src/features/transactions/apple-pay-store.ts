@@ -28,6 +28,7 @@ export const recordApplePayInDb: RecordApplePay = (entry, suggest) =>
         id: transactions.id,
         amountCents: transactions.amountCents,
         description: transactions.description,
+        occurredAt: transactions.occurredAt,
         categoryId: categories.id,
         categoryName: categories.name,
       })
@@ -59,6 +60,7 @@ export const recordApplePayInDb: RecordApplePay = (entry, suggest) =>
           id: existing.id,
           amountCents: existing.amountCents,
           description: existing.description,
+          occurredAt: existing.occurredAt,
           category:
             existing.categoryId && existing.categoryName
               ? { id: existing.categoryId, name: existing.categoryName }
@@ -88,6 +90,7 @@ export const recordApplePayInDb: RecordApplePay = (entry, suggest) =>
         id: transactions.id,
         amountCents: transactions.amountCents,
         description: transactions.description,
+        occurredAt: transactions.occurredAt,
       });
 
     return { duplicate: false, transaction: { ...inserted, category } };
