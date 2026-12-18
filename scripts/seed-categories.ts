@@ -12,6 +12,7 @@ import { stdin } from "node:process";
 
 import { isYes } from "@/features/auth/cli";
 import { parseSeedCategoriesArgs } from "@/features/categories/cli";
+import { formatError } from "@/lib/errors";
 
 import { applyEnvFile } from "./lib/env-file";
 import { ask } from "./lib/prompt";
@@ -65,6 +66,6 @@ async function main() {
 }
 
 main().catch((error: unknown) => {
-  console.error(`\nErro: ${error instanceof Error ? error.message : error}`);
+  console.error(`\nErro: ${formatError(error)}`);
   process.exitCode = 1;
 });

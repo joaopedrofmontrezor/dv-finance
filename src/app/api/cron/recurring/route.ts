@@ -2,6 +2,7 @@ import { connection } from "next/server";
 
 import { runRecurringCron } from "@/features/recurring/generate";
 import { isCronAuthorized } from "@/lib/cron-auth";
+import { describeError } from "@/lib/errors";
 
 /**
  * Cron diário dos lançamentos recorrentes (SPEC §8), agendado no
@@ -25,7 +26,7 @@ export async function GET(request: Request) {
     console.info("[recurring] cron concluído", result);
     return Response.json({ ok: result.failed === 0, ...result });
   } catch (error) {
-    console.error("[recurring] cron falhou", error);
+    console.error("[recurring] cron falhou", describeError(error));
     return Response.json({ ok: false }, { status: 500 });
   }
 }

@@ -6,6 +6,7 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { isUniqueViolation } from "@/lib/db/errors";
 import { CATEGORY_ACTIVE_NAME_UNIQUE, categories } from "@/lib/db/schema";
+import { describeError } from "@/lib/errors";
 import { requireUser } from "@/lib/session";
 
 import {
@@ -56,7 +57,10 @@ export async function createCategory(
     if (isUniqueViolation(error, CATEGORY_ACTIVE_NAME_UNIQUE)) {
       return duplicateName();
     }
-    console.error("[categories] falha ao criar categoria", error);
+    console.error(
+      "[categories] falha ao criar categoria",
+      describeError(error),
+    );
     return { ok: false, error: UNEXPECTED };
   }
 
@@ -91,7 +95,10 @@ export async function updateCategory(
     if (isUniqueViolation(error, CATEGORY_ACTIVE_NAME_UNIQUE)) {
       return duplicateName();
     }
-    console.error("[categories] falha ao editar categoria", error);
+    console.error(
+      "[categories] falha ao editar categoria",
+      describeError(error),
+    );
     return { ok: false, error: UNEXPECTED };
   }
 
@@ -119,7 +126,10 @@ export async function archiveCategory(
       .returning({ id: categories.id });
     if (updated.length === 0) return { ok: false, error: NOT_FOUND };
   } catch (error) {
-    console.error("[categories] falha ao arquivar categoria", error);
+    console.error(
+      "[categories] falha ao arquivar categoria",
+      describeError(error),
+    );
     return { ok: false, error: "Não foi possível arquivar. Tente de novo." };
   }
 
@@ -150,7 +160,10 @@ export async function unarchiveCategory(
     if (isUniqueViolation(error, CATEGORY_ACTIVE_NAME_UNIQUE)) {
       return { ok: false, error: DUPLICATE_ON_UNARCHIVE };
     }
-    console.error("[categories] falha ao desarquivar categoria", error);
+    console.error(
+      "[categories] falha ao desarquivar categoria",
+      describeError(error),
+    );
     return {
       ok: false,
       error: "Não foi possível desarquivar. Tente de novo.",

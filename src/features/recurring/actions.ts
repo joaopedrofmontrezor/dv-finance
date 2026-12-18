@@ -8,6 +8,7 @@ import { isCategoryAllowed } from "@/features/transactions/rules";
 import { todayKey } from "@/lib/dates";
 import { db } from "@/lib/db";
 import { categories, recurringRules } from "@/lib/db/schema";
+import { describeError } from "@/lib/errors";
 import { requireUser } from "@/lib/session";
 
 import { generateRule } from "./generate";
@@ -64,7 +65,7 @@ export async function createRecurringRule(
       .returning({ id: recurringRules.id });
     ruleId = rule.id;
   } catch (error) {
-    console.error("[recurring] falha ao criar regra", error);
+    console.error("[recurring] falha ao criar regra", describeError(error));
     return { ok: false, error: UNEXPECTED };
   }
 
@@ -107,7 +108,7 @@ export async function updateRecurringRule(
       .returning({ id: recurringRules.id });
     if (updated.length === 0) return { ok: false, error: NOT_FOUND };
   } catch (error) {
-    console.error("[recurring] falha ao editar regra", error);
+    console.error("[recurring] falha ao editar regra", describeError(error));
     return { ok: false, error: UNEXPECTED };
   }
 
@@ -154,7 +155,10 @@ export async function setRecurringRuleActive(
       )
       .where(ownRule(parsedId.data, user.id));
   } catch (error) {
-    console.error("[recurring] falha ao pausar/ativar regra", error);
+    console.error(
+      "[recurring] falha ao pausar/ativar regra",
+      describeError(error),
+    );
     return { ok: false, error: UNEXPECTED };
   }
 
@@ -184,7 +188,7 @@ export async function deleteRecurringRule(
       .returning({ id: recurringRules.id });
     if (deleted.length === 0) return { ok: false, error: NOT_FOUND };
   } catch (error) {
-    console.error("[recurring] falha ao excluir regra", error);
+    console.error("[recurring] falha ao excluir regra", describeError(error));
     return { ok: false, error: "Não foi possível excluir. Tente de novo." };
   }
 
@@ -201,7 +205,10 @@ async function generateNow(userId: string, ruleId: string): Promise<number> {
   try {
     return await generateRule(userId, ruleId, todayKey());
   } catch (error) {
-    console.error("[recurring] falha ao gerar ao salvar a regra", error);
+    console.error(
+      "[recurring] falha ao gerar ao salvar a regra",
+      describeError(error),
+    );
     return 0;
   }
 }

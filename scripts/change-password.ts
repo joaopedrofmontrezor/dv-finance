@@ -15,6 +15,7 @@ import { stdin } from "node:process";
 
 import { isYes, parseEnvFileArg } from "@/features/auth/cli";
 import { changePasswordSchema } from "@/features/auth/schemas";
+import { formatError } from "@/lib/errors";
 
 import { applyEnvFile } from "./lib/env-file";
 import { ask, askHidden } from "./lib/prompt";
@@ -84,7 +85,7 @@ async function main() {
       await ctx.internalAdapter.deleteUserSessions(user.id);
     } catch (error) {
       console.error(
-        `\nA senha foi alterada, mas as sessões não foram encerradas (${error instanceof Error ? error.message : error}).` +
+        `\nA senha foi alterada, mas as sessões não foram encerradas (${formatError(error)}).` +
           "\nRode o script de novo para encerrá-las.",
       );
       process.exitCode = 1;
@@ -100,6 +101,6 @@ async function main() {
 }
 
 main().catch((error: unknown) => {
-  console.error(`\nErro: ${error instanceof Error ? error.message : error}`);
+  console.error(`\nErro: ${formatError(error)}`);
   process.exitCode = 1;
 });

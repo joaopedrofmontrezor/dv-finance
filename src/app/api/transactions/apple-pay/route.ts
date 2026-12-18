@@ -6,6 +6,7 @@ import { getCategoryBudget } from "@/features/budgets/queries";
 import { suggestCategory } from "@/features/categorization/suggest";
 import { handleApplePay, MESSAGES } from "@/features/transactions/apple-pay";
 import { recordApplePayInDb } from "@/features/transactions/apple-pay-store";
+import { describeError } from "@/lib/errors";
 
 /**
  * Registro de compras pelo Atalho do iPhone (SPEC §5.2). A lógica fica em
@@ -34,18 +35,9 @@ export async function POST(request: Request) {
     });
     return Response.json(body, { status });
   } catch (error) {
-    // Só o tipo do erro: a mensagem de um erro de banco traz a consulta e os
-    // parâmetros, e a do token de API tem o hash dele.
+    // Sem a consulta nem os parâmetros do banco: os da busca do token de API
+    // trazem o hash dele.
     console.error("[apple-pay] falha ao registrar", describeError(error));
     return Response.json({ message: MESSAGES.internalError }, { status: 500 });
   }
-}
-
-function describeError(error: unknown) {
-  if (!(error instanceof Error)) return { name: typeof error };
-  const cause = error.cause as { code?: unknown } | undefined;
-  return {
-    name: error.name,
-    code: typeof cause?.code === "string" ? cause.code : undefined,
-  };
 }
