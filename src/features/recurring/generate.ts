@@ -3,6 +3,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { todayKey } from "@/lib/dates";
 import { db } from "@/lib/db";
 import { recurringRules, recurringRuns, transactions } from "@/lib/db/schema";
+import { describeError } from "@/lib/errors";
 
 import { dueOccurrences } from "./occurrences";
 import { toGeneratedTransaction } from "./rules";
@@ -125,14 +126,20 @@ export async function runDailyRecurring(
   try {
     if (!(await claimDailyRun(userId, today))) return;
   } catch (error) {
-    console.error("[recurring] falha ao reservar a geração do dia", error);
+    console.error(
+      "[recurring] falha ao reservar a geração do dia",
+      describeError(error),
+    );
     return;
   }
 
   try {
     await generateDueRecurring(userId, today);
   } catch (error) {
-    console.error("[recurring] falha ao gerar recorrentes", error);
+    console.error(
+      "[recurring] falha ao gerar recorrentes",
+      describeError(error),
+    );
     await releaseDailyRun(userId, today).catch(() => {});
   }
 }
@@ -157,7 +164,10 @@ export async function runRecurringCron(now: Date = new Date()) {
       await claimDailyRun(userId, today);
     } catch (error) {
       failed += 1;
-      console.error("[recurring] cron: falha ao gerar para um usuário", error);
+      console.error(
+        "[recurring] cron: falha ao gerar para um usuário",
+        describeError(error),
+      );
     }
   }
 

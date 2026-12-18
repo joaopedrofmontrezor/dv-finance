@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 
 import { db } from "@/lib/db";
 import { apiTokens } from "@/lib/db/schema";
+import { describeError } from "@/lib/errors";
 import { requireUser } from "@/lib/session";
 
 import { apiTokenIdSchema, apiTokenNameSchema } from "./schemas";
@@ -46,7 +47,8 @@ export async function createApiToken(
       prefix: apiTokenPrefix(token),
     });
   } catch (error) {
-    // O erro do Drizzle traz os parâmetros da consulta (o hash): loga só a causa.
+    // O erro do Drizzle traz os parâmetros da consulta (o hash): `describeError`
+    // loga só a causa.
     console.error("[api-tokens] falha ao criar token", describeError(error));
     return { ok: false, error: "Não foi possível gerar. Tente de novo." };
   }
@@ -81,7 +83,7 @@ export async function revokeApiToken(
       .returning({ id: apiTokens.id });
     if (revoked.length === 0) return { ok: false, error: NOT_FOUND };
   } catch (error) {
-    console.error("[api-tokens] falha ao revogar token", error);
+    console.error("[api-tokens] falha ao revogar token", describeError(error));
     return { ok: false, error: "Não foi possível revogar. Tente de novo." };
   }
 
@@ -90,10 +92,3 @@ export async function revokeApiToken(
 }
 
 const NOT_FOUND = "Token não encontrado.";
-
-/** Nome e mensagem da causa do erro, sem a consulta nem os parâmetros. */
-function describeError(error: unknown): string {
-  if (!(error instanceof Error)) return "erro desconhecido";
-  const cause = error.cause instanceof Error ? error.cause : error;
-  return `${cause.name}: ${cause.message}`;
-}

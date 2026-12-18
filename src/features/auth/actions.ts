@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 
 import { auth } from "@/lib/auth";
 import { LOGIN_PATH } from "@/lib/auth-routes";
+import { describeError } from "@/lib/errors";
 
 export async function signOut() {
   try {
@@ -12,7 +13,7 @@ export async function signOut() {
     await auth.api.signOut({ headers: await headers() });
   } catch (error) {
     // Sessão já expirada ou inexistente: segue para o login do mesmo jeito.
-    console.error("[auth] falha ao encerrar a sessão", error);
+    console.error("[auth] falha ao encerrar a sessão", describeError(error));
   }
 
   redirect(LOGIN_PATH);

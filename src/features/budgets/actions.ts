@@ -7,6 +7,7 @@ import type { z } from "zod";
 import { db } from "@/lib/db";
 import { isUniqueViolation } from "@/lib/db/errors";
 import { BUDGET_CATEGORY_UNIQUE, budgets, categories } from "@/lib/db/schema";
+import { describeError } from "@/lib/errors";
 import { requireUser } from "@/lib/session";
 
 import {
@@ -60,7 +61,7 @@ export async function createBudget(
     if (isUniqueViolation(error, BUDGET_CATEGORY_UNIQUE)) {
       return fieldError("categoryId", "Essa categoria já tem uma meta.");
     }
-    console.error("[budgets] falha ao criar meta", error);
+    console.error("[budgets] falha ao criar meta", describeError(error));
     return { ok: false, error: UNEXPECTED };
   }
 
@@ -88,7 +89,7 @@ export async function updateBudget(
       .returning({ id: budgets.id });
     if (updated.length === 0) return { ok: false, error: NOT_FOUND };
   } catch (error) {
-    console.error("[budgets] falha ao editar meta", error);
+    console.error("[budgets] falha ao editar meta", describeError(error));
     return { ok: false, error: UNEXPECTED };
   }
 
@@ -110,7 +111,7 @@ export async function deleteBudget(id: unknown): Promise<BudgetActionResult> {
       .returning({ id: budgets.id });
     if (deleted.length === 0) return { ok: false, error: NOT_FOUND };
   } catch (error) {
-    console.error("[budgets] falha ao excluir meta", error);
+    console.error("[budgets] falha ao excluir meta", describeError(error));
     return { ok: false, error: "Não foi possível excluir. Tente de novo." };
   }
 

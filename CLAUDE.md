@@ -150,3 +150,4 @@ scripts/
 - Tokens de API: só o hash (SHA-256) vai para o banco. Nunca logar tokens nem o cabeçalho `Authorization`.
 - `.env*` nunca é commitado (exceto `.env.example`).
 - O service worker não guarda em cache páginas dinâmicas nem `/api`.
+- Logs de erro: `console.error("[feature] falha ao …", describeError(error))`, nunca o erro cru (a mensagem do Drizzle traz a consulta e os parâmetros). Nos scripts, `formatError(error)`. O lint recusa o erro cru.

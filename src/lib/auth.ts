@@ -2,6 +2,7 @@ import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { nextCookies } from "better-auth/next-js";
 
+import { authLog } from "@/lib/auth-logger";
 import { resolveAuthBaseURL } from "@/lib/auth-url";
 import { db } from "@/lib/db";
 import * as schema from "@/lib/db/schema";
@@ -34,6 +35,9 @@ export const auth = betterAuth({
     // endereço (docs/DEPLOY.md, "Rate limit do login").
     storage: "database",
   },
+  // O logger padrão loga o erro do banco inteiro, com a consulta e os
+  // parâmetros (ex.: o token da sessão). Nível padrão: `warn`. (SPEC §9, #73)
+  logger: { log: authLog },
   // Precisa ser o último plugin: grava os cookies quando a API é chamada de Server Actions.
   plugins: [nextCookies()],
 });

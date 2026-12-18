@@ -6,6 +6,7 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { categories, transactions } from "@/lib/db/schema";
 import type { TransactionType } from "@/lib/db/schema/transactions";
+import { describeError } from "@/lib/errors";
 import { requireUser } from "@/lib/session";
 
 import { countSimilarUncategorized } from "./queries";
@@ -68,7 +69,10 @@ export async function createTransaction(
       occurredAt: resolveOccurredAt(input.date, null),
     });
   } catch (error) {
-    console.error("[transactions] falha ao criar lançamento", error);
+    console.error(
+      "[transactions] falha ao criar lançamento",
+      describeError(error),
+    );
     return { ok: false, error: UNEXPECTED };
   }
 
@@ -136,7 +140,10 @@ export async function updateTransaction(
     previous = current;
     categoryName = category?.name ?? null;
   } catch (error) {
-    console.error("[transactions] falha ao editar lançamento", error);
+    console.error(
+      "[transactions] falha ao editar lançamento",
+      describeError(error),
+    );
     return { ok: false, error: UNEXPECTED };
   }
 
@@ -232,7 +239,10 @@ export async function categorizeTransaction(
       .returning({ id: transactions.id });
     if (updated.length === 0) return { ok: false, error: NOT_FOUND };
   } catch (error) {
-    console.error("[transactions] falha ao categorizar lançamento", error);
+    console.error(
+      "[transactions] falha ao categorizar lançamento",
+      describeError(error),
+    );
     return { ok: false, error: UNEXPECTED };
   }
 
@@ -318,7 +328,10 @@ export async function applyCategoryToSimilar(
       : [];
     result = { count: updated.length, categoryName: category.name };
   } catch (error) {
-    console.error("[transactions] falha ao reaplicar categoria", error);
+    console.error(
+      "[transactions] falha ao reaplicar categoria",
+      describeError(error),
+    );
     return {
       ok: false,
       error: "Não foi possível aplicar. Tente de novo.",
@@ -358,7 +371,10 @@ async function buildSimilarPrompt(
       categoryName: params.categoryName,
     };
   } catch (error) {
-    console.error("[transactions] falha ao contar parecidos", error);
+    console.error(
+      "[transactions] falha ao contar parecidos",
+      describeError(error),
+    );
     return null;
   }
 }
@@ -384,7 +400,10 @@ export async function deleteTransaction(
       .returning({ id: transactions.id });
     if (deleted.length === 0) return { ok: false, error: NOT_FOUND };
   } catch (error) {
-    console.error("[transactions] falha ao excluir lançamento", error);
+    console.error(
+      "[transactions] falha ao excluir lançamento",
+      describeError(error),
+    );
     return { ok: false, error: "Não foi possível excluir. Tente de novo." };
   }
 

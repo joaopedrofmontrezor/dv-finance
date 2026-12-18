@@ -15,6 +15,7 @@ import { stdin } from "node:process";
 
 import { isYes, parseEnvFileArg } from "@/features/auth/cli";
 import { createUserSchema } from "@/features/auth/schemas";
+import { formatError } from "@/lib/errors";
 
 import { applyEnvFile } from "./lib/env-file";
 import { ask, askHidden } from "./lib/prompt";
@@ -99,7 +100,7 @@ async function main() {
       console.log(`Categorias padrão criadas: ${inserted}.`);
     } catch (error) {
       console.error(
-        `\nAviso: as categorias padrão não foram criadas (${error instanceof Error ? error.message : error}).` +
+        `\nAviso: as categorias padrão não foram criadas (${formatError(error)}).` +
           `\nRode \`pnpm categories:seed --env-file ${envFile}\` para criá-las.`,
       );
       process.exitCode = 1;
@@ -110,6 +111,6 @@ async function main() {
 }
 
 main().catch((error: unknown) => {
-  console.error(`\nErro: ${error instanceof Error ? error.message : error}`);
+  console.error(`\nErro: ${formatError(error)}`);
   process.exitCode = 1;
 });
