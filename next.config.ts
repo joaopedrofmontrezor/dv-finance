@@ -1,5 +1,7 @@
 import type { NextConfig } from "next";
 
+import { HEADER_RULES } from "./src/lib/security-headers";
+
 const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
@@ -8,27 +10,9 @@ const nextConfig: NextConfig = {
   experimental: {
     agentUpgrade: false,
   },
+  // Cabeçalhos de segurança em todas as rotas e os próprios do `/sw.js`.
   async headers() {
-    return [
-      {
-        // O navegador sempre confere se há versão nova do service worker.
-        source: "/sw.js",
-        headers: [
-          {
-            key: "Content-Type",
-            value: "application/javascript; charset=utf-8",
-          },
-          {
-            key: "Cache-Control",
-            value: "no-cache, no-store, must-revalidate",
-          },
-          {
-            key: "Content-Security-Policy",
-            value: "default-src 'self'; script-src 'self'",
-          },
-        ],
-      },
-    ];
+    return HEADER_RULES;
   },
   turbopack: {
     rules: {
