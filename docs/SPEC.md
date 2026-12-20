@@ -440,6 +440,7 @@ Registro das decisões tomadas antes do início da implementação (10/12/2026).
 - Botão de olho: preferência em **cookie**, lida no servidor, para não piscar (antes era `localStorage`). (§6; ver #6)
 - "Mesmo período do mês anterior": nos dias 29 a 31, limitado ao último dia do mês anterior. (§6)
 - Média diária disponível das metas conta o dia de hoje. (§6)
+- Telas de erro sempre com caminho de volta, porque o PWA não tem barra de endereço. Erro numa tela do app: `src/app/(app)/error.tsx`, dentro do shell. Erro no layout de `(app)` (ex.: banco fora do ar ao validar a sessão) ou no login: `src/app/error.tsx`, sem o shell. Erro no layout raiz: `src/app/global-error.tsx`. URL inexistente: `src/app/not-found.tsx`. Todas têm link para o Início; as de erro também têm **Tentar de novo** (`retry`, que busca de novo no servidor). As de erro nunca mostram a mensagem do erro, só o `digest`, que liga a tela ao log. (ver #70)
 
 ### Lançamentos
 - Descrição opcional no lançamento manual: vazia, grava o nome da categoria. Só é obrigatória quando não há categoria ("A categorizar"). Até 100 caracteres. (§4; ver #9)

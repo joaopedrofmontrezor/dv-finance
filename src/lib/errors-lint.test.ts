@@ -1,5 +1,5 @@
 import { Linter } from "eslint";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 
 import { rawErrorInLogs } from "../../eslint/raw-error-in-logs.mjs";
 
@@ -32,7 +32,19 @@ export function run(work, label) {
     .filter((message) => message.ruleId === "no-restricted-syntax");
 }
 
+/**
+ * O primeiro `verify` carrega o parser e as regras do ESLint: ~2 s com a
+ * máquina livre, e mais que os 5 s do timeout padrão com a suíte inteira
+ * disputando a CPU e o cache frio. Esse custo fica aqui, com folga, e não no
+ * primeiro caso de teste (ver #70).
+ */
+const WARM_UP_TIMEOUT_MS = 30_000;
+
 describe("regra de lint: erro cru em console.error/console.warn", () => {
+  beforeAll(() => {
+    rawErrorReports("work();");
+  }, WARM_UP_TIMEOUT_MS);
+
   it.each([
     'console.error("[x] falhou", error);',
     'console.warn("[x] falhou", error);',
