@@ -2,6 +2,7 @@ import { revalidatePath } from "next/cache";
 import { connection } from "next/server";
 
 import { authenticateApiToken } from "@/features/api-tokens/authenticate";
+import { consumeApiTokenRateLimitInDb } from "@/features/api-tokens/rate-limit";
 import { getCategoryBudget } from "@/features/budgets/queries";
 import { suggestCategory } from "@/features/categorization/suggest";
 import { handleApplePay, MESSAGES } from "@/features/transactions/apple-pay";
@@ -20,6 +21,7 @@ export async function POST(request: Request) {
   try {
     const { status, body } = await handleApplePay(request, {
       authenticate: (req) => authenticateApiToken(req),
+      consumeRateLimit: consumeApiTokenRateLimitInDb,
       suggestCategory,
       record: recordApplePayInDb,
       // Início, extrato e relatórios mostram o lançamento novo.

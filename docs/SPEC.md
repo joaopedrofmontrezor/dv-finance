@@ -169,6 +169,13 @@ Que a categoria é de saída, do mesmo usuário e ativa é conferido na action (
 
 Formato do token: `dvf_` + 32 bytes aleatórios em base64url. É exibido **uma única vez**, na criação.
 
+### `api_token_rate_limits`
+| Coluna | Tipo | Notas |
+|---|---|---|
+| token_id | uuid pk fk → api_tokens | `on delete cascade` |
+| window_start | timestamptz | início da janela atual do rate limit (§5.2) |
+| count | integer | chamadas dentro da janela, > 0 (check no banco) |
+
 ## 5. Registro automático via Apple Pay
 
 ### 5.1 Automação no iPhone (resumo)
@@ -211,6 +218,7 @@ Respostas (sempre JSON e sempre com `message` pronta para notificação):
 | 400 | `occurredAt` fora do formato ISO 8601 com fuso | `⚠️ Data inválida` |
 | 400 | `occurredAt` mais de 5 minutos à frente de agora | `⚠️ Data no futuro` |
 | 401 | Token ausente, inválido ou revogado | `🔒 Token inválido. Gere um novo em Ajustes.` |
+| 429 | Mais de 10 chamadas no mesmo minuto com o mesmo token (ver abaixo) | `⏳ Muitas compras seguidas. Tente de novo em instantes.` |
 | 500 | Erro inesperado (ex.: banco fora do ar) | `❌ Não consegui registrar agora. Lance manualmente.` |
 
 Corpo de sucesso: `{ id, amountCents, merchant, category: { id, name } | null, budget: { limitCents, spentCents, percent } | null, duplicate, message }`.
@@ -226,7 +234,7 @@ Estourada (≥ 100%), a linha é `🚨 112% da meta de Alimentação (estourou)`
 
 Nas mensagens de rejeição, `<valor>` é o valor como foi recebido do Atalho.
 
-Fluxo: autenticar token → validar com Zod → converter valor (§5.4; rejeita negativo, moeda estrangeira e valor acima de R$ 100.000,00) → normalizar estabelecimento (§5.3) → checar duplicidade → sugerir categoria (§5.5) → inserir (`expense`, `variable`, `apple_pay`) → buscar a meta da categoria → montar `message`.
+Fluxo: autenticar token → rate limit → validar com Zod → converter valor (§5.4; rejeita negativo, moeda estrangeira e valor acima de R$ 100.000,00) → normalizar estabelecimento (§5.3) → checar duplicidade → sugerir categoria (§5.5) → inserir (`expense`, `variable`, `apple_pay`) → buscar a meta da categoria → montar `message`.
 
 **Duplicidade:** mesmo usuário + mesmo `merchant_normalized` + mesmo `amount_cents` + `source = apple_pay`, com `created_at` nos últimos **3 minutos** (a janela é contada pelo momento do registro, não pelo `occurredAt`). Protege contra o Atalho disparar duas vezes.
 
@@ -235,6 +243,8 @@ Efeito colateral aceito: duas compras legítimas iguais no mesmo lugar em menos 
 **Data da compra:** sem `occurredAt` (ou com ele vazio), vale o momento do registro. Uma data mais de 5 minutos à frente de agora é recusada; a folga cobre relógios fora de sincronia. Datas no passado são aceitas.
 
 **Concorrência:** a checagem de duplicidade e o insert rodam numa transação com `pg_advisory_xact_lock` por usuário + estabelecimento normalizado + valor. Se o Atalho disparar duas vezes ao mesmo tempo, a segunda chamada espera a primeira e devolve o lançamento dela como duplicado.
+
+**Rate limit:** até **10 chamadas por minuto por token**, contadas no banco (`api_token_rate_limits`) para valer em todas as instâncias da Vercel. A janela é fixa: começa na primeira chamada depois de a anterior acabar e dura 1 minuto. A contagem é um upsert atômico, então chamadas simultâneas não se perdem. Toda chamada autenticada conta, inclusive as recusadas com 400 e os duplicados; sem token válido não conta (adivinhar um é inviável, e o 401 sai antes). A 11ª chamada recebe 429 sem o corpo ser lido. Protege contra um token vazado encher o extrato. Sem `Retry-After`: o Atalho só mostra a `message`. (ver #74)
 
 **Segurança:** nunca logar o token nem o cabeçalho `Authorization`.
 
@@ -376,7 +386,7 @@ Moradia = aluguel/condomínio; Contas = luz, água, internet, celular.
 ## 9. Segurança
 
 - Todas as consultas e mutações filtram por `user_id`, que vem **sempre da sessão** (ou do token de API), nunca de dados enviados pelo cliente.
-- Tokens de API: só o hash é salvo. Podem ser revogados.
+- Tokens de API: só o hash é salvo. Podem ser revogados. O endpoint do Apple Pay aceita até 10 chamadas por minuto por token, com a contagem no banco (§5.2). (ver #74)
 - O service worker **não** guarda em cache páginas dinâmicas nem respostas de `/api` (são dados financeiros).
 - Cabeçalhos HTTP de segurança em todas as rotas, definidos em `src/lib/security-headers.ts` e usados pelo `headers()` do `next.config.ts`: `X-Frame-Options: DENY`, CSP `frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin` e uma `Permissions-Policy` que desliga câmera, microfone, geolocalização, pagamento, USB e Topics (a área de transferência continua liberada para o botão de copiar). O `/sw.js` mantém a CSP própria, numa regra posterior que a substitui. O `Strict-Transport-Security` vem da Vercel. A CSP completa (`script-src`/`style-src`) não entrou: com nonce ela exige renderização dinâmica e é incompatível com o Partial Prerendering do `cacheComponents`. Fica para outra issue. (ver #69)
 - Logs de erro do servidor e dos scripts não trazem a consulta nem os parâmetros do banco: o erro passa por `describeError` (ou `formatError`, nos scripts), de `src/lib/errors.ts`, que mantém só nome, `code` do Postgres, mensagem da causa, tabela e restrição. Uma regra de lint recusa passar o erro cru para `console.error`/`console.warn`. (ver #73)
