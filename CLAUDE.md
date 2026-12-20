@@ -107,7 +107,7 @@ Closes #<n>
 - **Dinheiro:** sempre centavos (inteiro). Helpers em `src/lib/money.ts`. Exibir sempre com `<Money>`, que respeita o botão de olho.
 - **Datas:** helpers em `src/lib/dates.ts`, fuso `America/Sao_Paulo`, semana começando na segunda.
 - **UI:** componentes do shadcn/ui em `src/components/ui` (evite editar à mão); ícones `lucide-react`; toasts `sonner`.
-- **Testes:** Vitest, arquivo `*.test.ts` ao lado do código testado.
+- **Testes:** Vitest, arquivo `*.test.ts` ao lado do código testado. A suíte roda com `isolate: false` (#79): os arquivos compartilham workers e módulos, então um teste não pode deixar estado global ou de módulo alterado. Desfaça stubs e spies (`vi.unstubAllGlobals()`, `vi.restoreAllMocks()`), evite `vi.mock` quando não for necessário e prefira dependências injetadas, como o projeto já faz. Se um teste novo precisar de isolamento, explique o motivo no plano da issue.
 - **Next.js:** antes de usar qualquer API do Next, leia o guia correspondente em `node_modules/next/dist/docs/`, que acompanha a versão instalada. Essa versão pode ter mudanças incompatíveis com o que você já conhece. Respeite os avisos de depreciação.
 - Quando houver dúvida sobre a API de uma biblioteca (Next.js, Better Auth, Drizzle, Serwist, shadcn/ui), **consulte a documentação atual** em vez de supor. As versões mudam.
 
