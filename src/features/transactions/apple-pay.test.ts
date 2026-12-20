@@ -1,6 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 
 import type { SuggestedCategory } from "@/features/categorization/suggest";
+import {
+  APPLE_PAY_RATE_LIMIT,
+  APPLE_PAY_RATE_WINDOW_MS,
+} from "@/features/api-tokens/rate-limit";
 import { toDateKey } from "@/lib/dates";
 
 import {
@@ -18,6 +22,8 @@ import {
 const NBSP = " ";
 const NOW = new Date("2026-12-14T15:00:00Z");
 const TOKEN = "dvf_tokenDeTesteQueNuncaPodeAparecer";
+/** Outro token do mesmo usuário (ex.: outro iPhone). */
+const OTHER_TOKEN = "dvf_outroTokenDoMesmoUsuario";
 const FOOD: SuggestedCategory = { id: "cat-food", name: "Alimentação" };
 const DUPLICATE_WINDOW_MS = 3 * 60 * 1000;
 
@@ -34,6 +40,7 @@ function request(body: unknown, authorization = `Bearer ${TOKEN}`) {
  * aplica a regra de duplicidade como a consulta real (mesmo usuário,
  * estabelecimento normalizado e valor, nos últimos 3 minutos). As metas
  * (`budgets`: id da categoria → limite) somam o gasto do mês em São Paulo.
+ * O rate limit conta por token numa janela fixa, como o upsert real.
  */
 function setup(
   options: {
@@ -96,9 +103,32 @@ function setup(
   );
   const onBudgetError = vi.fn();
 
+  const tokenIds: Record<string, string> = {
+    [`Bearer ${TOKEN}`]: "token-1",
+    [`Bearer ${OTHER_TOKEN}`]: "token-2",
+  };
+  const windows = new Map<string, { start: Date; count: number }>();
+  const consumeRateLimit = vi.fn<ApplePayDeps["consumeRateLimit"]>(
+    async (tokenId, now) => {
+      const window = windows.get(tokenId);
+      if (
+        !window ||
+        now.getTime() - window.start.getTime() >= APPLE_PAY_RATE_WINDOW_MS
+      ) {
+        windows.set(tokenId, { start: now, count: 1 });
+        return 1;
+      }
+      window.count += 1;
+      return window.count;
+    },
+  );
+
   const deps: ApplePayDeps = {
-    authenticate: async (req) =>
-      req.headers.get("authorization") === `Bearer ${TOKEN}` ? userId : null,
+    authenticate: async (req) => {
+      const tokenId = tokenIds[req.headers.get("authorization") ?? ""];
+      return tokenId && userId ? { userId, tokenId } : null;
+    },
+    consumeRateLimit,
     suggestCategory,
     record,
     onRecorded,
@@ -115,6 +145,7 @@ function setup(
     onRecorded,
     getBudget,
     onBudgetError,
+    consumeRateLimit,
     advance(ms: number) {
       clock = new Date(clock.getTime() + ms);
     },
@@ -473,6 +504,102 @@ describe("handleApplePay: token", () => {
     ]);
 
     expect(JSON.stringify(results)).not.toContain(TOKEN);
+  });
+});
+
+describe("handleApplePay: rate limit", () => {
+  /** `count` compras diferentes, uma depois da outra, pelo token dado. */
+  async function purchases(
+    ctx: ReturnType<typeof setup>,
+    count: number,
+    token = TOKEN,
+  ) {
+    const results = [];
+    for (let i = 0; i < count; i++) {
+      results.push(
+        await handleApplePay(
+          request(
+            { amount: `R$ ${i + 1},00`, merchant: "Padaria" },
+            `Bearer ${token}`,
+          ),
+          ctx.deps,
+        ),
+      );
+    }
+    return results;
+  }
+
+  it(`aceita ${APPLE_PAY_RATE_LIMIT} chamadas por minuto e recusa a seguinte com 429, sem ler o corpo nem gravar`, async () => {
+    const ctx = setup();
+
+    const accepted = await purchases(ctx, APPLE_PAY_RATE_LIMIT);
+    expect(accepted.map((result) => result.status)).toEqual(
+      Array(APPLE_PAY_RATE_LIMIT).fill(201),
+    );
+
+    ctx.record.mockClear();
+    const blocked = await handleApplePay(request("{"), ctx.deps);
+
+    expect(blocked).toEqual({
+      status: 429,
+      body: {
+        message: "⏳ Muitas compras seguidas. Tente de novo em instantes.",
+      },
+    });
+    expect(ctx.record).not.toHaveBeenCalled();
+    expect(ctx.consumeRateLimit).toHaveBeenLastCalledWith("token-1", NOW);
+  });
+
+  it("libera de novo quando o minuto acaba", async () => {
+    const ctx = setup();
+    await purchases(ctx, APPLE_PAY_RATE_LIMIT + 1);
+
+    ctx.advance(APPLE_PAY_RATE_WINDOW_MS);
+    const [result] = await purchases(ctx, 1);
+
+    expect(result?.status).toBe(200); // R$ 1,00 na Padaria ainda é duplicado
+  });
+
+  it("conta cada token separado", async () => {
+    const ctx = setup();
+    await purchases(ctx, APPLE_PAY_RATE_LIMIT + 1);
+
+    const result = await handleApplePay(
+      request(PURCHASE, `Bearer ${OTHER_TOKEN}`),
+      ctx.deps,
+    );
+
+    expect(result.status).toBe(201);
+  });
+
+  it("conta também as chamadas recusadas e os duplicados", async () => {
+    const ctx = setup();
+    for (let i = 0; i < APPLE_PAY_RATE_LIMIT / 2; i++) {
+      await handleApplePay(request(PURCHASE), ctx.deps);
+      await handleApplePay(request({ amount: "abc", merchant: "x" }), ctx.deps);
+    }
+
+    const result = await handleApplePay(request(PURCHASE), ctx.deps);
+
+    expect(result.status).toBe(429);
+  });
+
+  it("token inválido não conta", async () => {
+    const ctx = setup();
+
+    await handleApplePay(request(PURCHASE, "Bearer dvf_outroToken"), ctx.deps);
+
+    expect(ctx.consumeRateLimit).not.toHaveBeenCalled();
+  });
+
+  it("deixa o erro do banco subir (a rota responde 500)", async () => {
+    const ctx = setup();
+    ctx.consumeRateLimit.mockRejectedValueOnce(new Error("db fora"));
+
+    await expect(handleApplePay(request(PURCHASE), ctx.deps)).rejects.toThrow(
+      "db fora",
+    );
+    expect(ctx.record).not.toHaveBeenCalled();
   });
 });
 

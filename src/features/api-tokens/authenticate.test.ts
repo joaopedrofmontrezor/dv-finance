@@ -17,14 +17,19 @@ function request(authorization?: string) {
  * revogados.
  */
 function fakeStore(
-  rows: { tokenHash: string; userId: string; revoked?: boolean }[],
+  rows: {
+    tokenHash: string;
+    userId: string;
+    tokenId: string;
+    revoked?: boolean;
+  }[],
 ) {
   const lastUsed = new Map<string, Date>();
   const markUsed = vi.fn<MarkApiTokenUsed>(async (tokenHash, now) => {
     const row = rows.find((r) => r.tokenHash === tokenHash && !r.revoked);
     if (!row) return null;
     lastUsed.set(tokenHash, now);
-    return row.userId;
+    return { userId: row.userId, tokenId: row.tokenId };
   });
   return { markUsed, lastUsed };
 }
@@ -33,21 +38,25 @@ describe("authenticateApiToken", () => {
   const token = generateApiToken();
   const tokenHash = hashApiToken(token);
 
-  it("devolve o dono de um token válido e marca o último uso", async () => {
-    const store = fakeStore([{ tokenHash, userId: "user-1" }]);
+  it("devolve o dono e o id de um token válido e marca o último uso", async () => {
+    const store = fakeStore([
+      { tokenHash, userId: "user-1", tokenId: "token-1" },
+    ]);
 
-    const userId = await authenticateApiToken(
+    const authenticated = await authenticateApiToken(
       request(`Bearer ${token}`),
       store.markUsed,
       NOW,
     );
 
-    expect(userId).toBe("user-1");
+    expect(authenticated).toEqual({ userId: "user-1", tokenId: "token-1" });
     expect(store.lastUsed.get(tokenHash)).toEqual(NOW);
   });
 
   it("busca pelo hash, nunca pelo token", async () => {
-    const store = fakeStore([{ tokenHash, userId: "user-1" }]);
+    const store = fakeStore([
+      { tokenHash, userId: "user-1", tokenId: "token-1" },
+    ]);
 
     await authenticateApiToken(request(`Bearer ${token}`), store.markUsed, NOW);
 
@@ -57,7 +66,14 @@ describe("authenticateApiToken", () => {
   });
 
   it("recusa token revogado e não marca uso", async () => {
-    const store = fakeStore([{ tokenHash, userId: "user-1", revoked: true }]);
+    const store = fakeStore([
+      {
+        tokenHash,
+        userId: "user-1",
+        tokenId: "token-1",
+        revoked: true,
+      },
+    ]);
 
     const userId = await authenticateApiToken(
       request(`Bearer ${token}`),
@@ -70,7 +86,9 @@ describe("authenticateApiToken", () => {
   });
 
   it("recusa token desconhecido", async () => {
-    const store = fakeStore([{ tokenHash, userId: "user-1" }]);
+    const store = fakeStore([
+      { tokenHash, userId: "user-1", tokenId: "token-1" },
+    ]);
 
     const userId = await authenticateApiToken(
       request(`Bearer ${generateApiToken()}`),
@@ -86,7 +104,9 @@ describe("authenticateApiToken", () => {
     ["com outro esquema", `Basic ${token}`],
     ["com token malformado", "Bearer dvf_curto"],
   ])("devolve null %s, sem ir ao banco", async (_, header) => {
-    const store = fakeStore([{ tokenHash, userId: "user-1" }]);
+    const store = fakeStore([
+      { tokenHash, userId: "user-1", tokenId: "token-1" },
+    ]);
 
     const userId = await authenticateApiToken(
       request(header),

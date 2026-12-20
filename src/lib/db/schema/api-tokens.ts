@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import {
   check,
   index,
+  integer,
   pgTable,
   text,
   timestamp,
@@ -46,3 +47,23 @@ export const apiTokens = pgTable(
 );
 
 export type ApiToken = typeof apiTokens.$inferSelect;
+
+/**
+ * Contagem do rate limit do Apple Pay, por token (SPEC §4, §5.2, #74). Uma
+ * linha por token, numa janela fixa: a primeira chamada depois do fim da
+ * janela abre outra e zera a contagem. No banco, para valer em todas as
+ * instâncias da Vercel.
+ */
+export const apiTokenRateLimits = pgTable(
+  "api_token_rate_limits",
+  {
+    tokenId: uuid("token_id")
+      .primaryKey()
+      .references(() => apiTokens.id, { onDelete: "cascade" }),
+    windowStart: timestamp("window_start", { withTimezone: true }).notNull(),
+    count: integer("count").notNull(),
+  },
+  (table) => [
+    check("api_token_rate_limits_count_check", sql`${table.count} > 0`),
+  ],
+);

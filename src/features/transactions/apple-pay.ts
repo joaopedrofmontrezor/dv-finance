@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import type { AuthenticatedApiToken } from "@/features/api-tokens/authenticate";
+import { APPLE_PAY_RATE_LIMIT } from "@/features/api-tokens/rate-limit";
 import {
   budgetPercent,
   budgetStatus,
@@ -32,6 +34,7 @@ export const CARD_MAX_LENGTH = 100;
 
 export const MESSAGES = {
   unauthorized: "🔒 Token inválido. Gere um novo em Ajustes.",
+  rateLimited: "⏳ Muitas compras seguidas. Tente de novo em instantes.",
   invalidBody: "⚠️ Dados inválidos. Confira o corpo enviado pelo Atalho.",
   missingAmount: "⚠️ Valor não informado.",
   missingMerchant: "⚠️ Estabelecimento não informado.",
@@ -102,8 +105,13 @@ export type RecordApplePay = (
 ) => Promise<RecordResult>;
 
 export type ApplePayDeps = {
-  /** Dono do token de API, ou `null` (ausente, inválido ou revogado). */
-  authenticate: (request: Request) => Promise<string | null>;
+  /** Dono e id do token de API, ou `null` (ausente, inválido ou revogado). */
+  authenticate: (request: Request) => Promise<AuthenticatedApiToken | null>;
+  /**
+   * Conta mais uma chamada do token e devolve quantas já houve na janela
+   * atual, contando esta (rate limit, #74).
+   */
+  consumeRateLimit: (tokenId: string, now: Date) => Promise<number>;
   suggestCategory: (
     userId: string,
     merchant: NormalizedMerchant,
@@ -253,7 +261,7 @@ export function merchantDescription(raw: string): string {
 }
 
 /**
- * Fluxo do §5.2: token → corpo (Zod) → valor (§5.4, com o teto) →
+ * Fluxo do §5.2: token → rate limit (por token, #74) → corpo (Zod) → valor (§5.4, com o teto) →
  * estabelecimento (§5.3) → data → duplicidade → categoria (§5.5) → insert →
  * meta da categoria (alerta a partir de 80%, inclusive no duplicado).
  * Toda resposta, inclusive de erro, traz uma `message` pronta para a
@@ -265,8 +273,15 @@ export async function handleApplePay(
   request: Request,
   deps: ApplePayDeps,
 ): Promise<ApplePayResult> {
-  const userId = await deps.authenticate(request);
-  if (!userId) return reject(401, MESSAGES.unauthorized);
+  const token = await deps.authenticate(request);
+  if (!token) return reject(401, MESSAGES.unauthorized);
+  const { userId } = token;
+
+  // Toda chamada autenticada conta, inclusive as recusadas abaixo e os
+  // duplicados. Sem token válido não conta: adivinhar um é inviável.
+  const now = deps.now();
+  const calls = await deps.consumeRateLimit(token.tokenId, now);
+  if (calls > APPLE_PAY_RATE_LIMIT) return reject(429, MESSAGES.rateLimited);
 
   let json: unknown;
   try {
@@ -300,7 +315,6 @@ export async function handleApplePay(
     return reject(400, invalidMerchantMessage(body.merchant.trim()));
   }
 
-  const now = deps.now();
   let occurredAt = now;
   if (body.occurredAt) {
     if (!isoDateTime.safeParse(body.occurredAt).success) {
