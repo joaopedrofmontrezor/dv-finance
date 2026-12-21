@@ -36,7 +36,7 @@ DV Finance é um app pessoal de finanças, instalado no iPhone como PWA. A ideia
 | Validação | Zod |
 | Datas | date-fns + @date-fns/tz, locale pt-BR |
 | PWA | Web App Manifest (`src/app/manifest.ts`) + service worker manual em `public/sw.js`, sem Serwist (ver abaixo) |
-| Testes | Vitest |
+| Testes | Vitest; os de integração usam um Postgres 18 em container (`pnpm test:db`) |
 | Deploy | Vercel (deploy automático da `main`; previews por PR) + Vercel Cron. Funções na região **`gru1`** (São Paulo), perto do banco (`"regions": ["gru1"]` no `vercel.json`) |
 
 > Use sempre as versões estáveis atuais e consulte a documentação oficial quando houver dúvida sobre APIs. As bibliotecas mudam.
@@ -440,6 +440,7 @@ Registro das decisões tomadas antes do início da implementação (10/12/2026).
 - Funções da Vercel na região `gru1` (São Paulo), igual ao banco. (§2; ver #3)
 - **Alertas** por serviços externos gratuitos, sem dependência nova: UptimeRobot no `/api/health` a cada 30 min (menos que isso manteria o Neon Free acordado e estouraria o limite de CU-h) e Healthchecks.io para o cron e o Apple Pay, por `fetch` (`src/lib/alerts.ts`). O check dos recorrentes também alerta se o cron não rodar; o do Apple Pay só com falha explícita, porque compras não são periódicas. O aviso não leva a mensagem do erro, que pode ter valores. Alertas e log drains da Vercel exigem plano pago; o Sentry traria uma dependência grande. Passo a passo no `docs/DEPLOY.md`. (ver #72)
 - **Backup** diário de Production (04:30 de São Paulo) por GitHub Actions (`.github/workflows/backup.yml` e `scripts/backup-db.sh`): `pg_dump` → `age` → bucket privado no Backblaze B2, com as últimas 90 cópias. É diário, e não semanal, porque o Neon Free só restaura até 6 horas atrás. O B2 é grátis até 10 GB e não pede cartão; artefatos do Actions foram descartados porque são públicos. Sessões e contadores de rate limit ficam de fora. O Healthchecks.io avisa se falhar ou não rodar. Configuração, chave e teste de restauração no `docs/DEPLOY.md`. (ver #71)
+- **Testes de integração** (`*.db.test.ts`, `pnpm test:db`) num Postgres 18 em container: service no CI, `compose.yaml` no local. Uma branch temporária do Neon foi descartada: exigiria segredo no CI de um repositório público, não rodaria em PR de fork e gastaria CU-h. O código testado é o mesmo `src/lib/db` da produção: o driver do Neon só fala WebSocket, então os testes trocam a classe do socket por uma conexão TCP (`src/test/db/tcp-websocket.ts`). As migrações do `drizzle/` são aplicadas pelo migrator do Drizzle, num banco recriado a cada execução. A suíte só aceita host local e banco terminado em `_test`. (ver #76)
 - Service worker manual em `public/sw.js`, sem Serwist (#7): o `@serwist/next` depende de webpack e o `@serwist/turbopack` ainda é experimental e traria dependências novas. Como só assets estáticos vão para o cache, o SW manual é mais simples e fica coberto por testes. (§2)
 
 ### Interface

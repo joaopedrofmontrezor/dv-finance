@@ -77,6 +77,7 @@ Closes #<n>
 | `pnpm typecheck` | `next typegen` + `tsc --noEmit` |
 | `pnpm test` | Vitest |
 | `pnpm test:watch` | Vitest em modo watch |
+| `pnpm test:db` | testes de integração (`*.db.test.ts`) no Postgres local; antes, `docker compose up -d --wait` (para parar: `docker compose down`) |
 | `pnpm format` | Prettier |
 | `pnpm format:check` | Prettier sem alterar arquivos (só confere) |
 | `pnpm db:generate` | gera migração a partir do schema |
@@ -91,6 +92,7 @@ Closes #<n>
 ## Definição de pronto
 
 - [ ] `pnpm lint`, `pnpm typecheck`, `pnpm test` e `pnpm build` passam
+- [ ] `pnpm test:db` passa, se a issue mexer em queries, actions ou schema (o CI roda sempre)
 - [ ] Migrações geradas com `pnpm db:generate` e incluídas no diff (nunca editar migração já mergeada)
 - [ ] Tela conferida em largura de celular (390 px), tema claro e escuro
 - [ ] Textos da interface em pt-BR
@@ -108,6 +110,8 @@ Closes #<n>
 - **Datas:** helpers em `src/lib/dates.ts`, fuso `America/Sao_Paulo`, semana começando na segunda.
 - **UI:** componentes do shadcn/ui em `src/components/ui` (evite editar à mão); ícones `lucide-react`; toasts `sonner`.
 - **Testes:** Vitest, arquivo `*.test.ts` ao lado do código testado. A suíte roda com `isolate: false` (#79): os arquivos compartilham workers e módulos, então um teste não pode deixar estado global ou de módulo alterado. Desfaça stubs e spies (`vi.unstubAllGlobals()`, `vi.restoreAllMocks()`), evite `vi.mock` quando não for necessário e prefira dependências injetadas, como o projeto já faz. Se um teste novo precisar de isolamento, explique o motivo no plano da issue.
+- **Testes de integração:** `*.db.test.ts`, ao lado do código, com um Postgres de verdade (#76). Rodam à parte (`pnpm test:db`, `vitest.db.config.mts`), com `isolate: true`, um arquivo por vez e o banco limpo antes de cada teste. Use as fábricas de `src/test/db/fixtures.ts` e o `signInAs()` de `src/test/db/session.ts`. Query ou action nova que lê ou altera dados do usuário entra em `src/features/user-isolation.db.test.ts`.
+- **Exceção do `vi.mock`:** permitido só na suíte de banco (`*.db.test.ts` e o setup dela, `src/test/db/setup.ts`), para `requireUser` e `next/cache`, que dependem da requisição do Next. O banco nunca é simulado. Nos `*.test.ts` normais, continua valendo a regra acima.
 - **Next.js:** antes de usar qualquer API do Next, leia o guia correspondente em `node_modules/next/dist/docs/`, que acompanha a versão instalada. Essa versão pode ter mudanças incompatíveis com o que você já conhece. Respeite os avisos de depreciação.
 - Quando houver dúvida sobre a API de uma biblioteca (Next.js, Better Auth, Drizzle, Serwist, shadcn/ui), **consulte a documentação atual** em vez de supor. As versões mudam.
 
@@ -134,6 +138,8 @@ src/
     budgets/
     api-tokens/
     reports/
+  test/
+    db/                    # apoio dos testes de integração (`*.db.test.ts`)
   lib/
     db/                    # index.ts (conexão), schema/
     auth.ts
