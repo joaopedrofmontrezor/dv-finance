@@ -16,7 +16,8 @@ import {
   startOfYear,
   subDays,
 } from "date-fns";
-import { ptBR } from "date-fns/locale";
+// Só o pt-BR: `date-fns/locale` carrega todos os idiomas (centenas de arquivos).
+import { ptBR } from "date-fns/locale/pt-BR";
 
 /**
  * Toda lógica de data do app (SPEC §3.2). O fuso de referência é o de São

@@ -1,0 +1,25 @@
+# Postgres local só para os testes de integração (`pnpm test:db`, #76). O app
+# usa o Neon. Mesma versão maior do Neon e do backup (scripts/backup-db.sh).
+#
+#   docker compose up -d --wait   # sobe e espera ficar pronto
+#   docker compose down           # para e remove
+services:
+  postgres-test:
+    image: postgres:18
+    environment:
+      # Senha fictícia: a porta só abre em 127.0.0.1 e não há dados reais.
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: dv_finance_test
+    ports:
+      - "127.0.0.1:5433:5432"
+    # Em memória: some com o container e não deixa volume para trás.
+    tmpfs:
+      - /var/lib/postgresql
+    healthcheck:
+      # Por TCP: durante a inicialização, o servidor provisório da imagem só
+      # atende pelo socket Unix.
+      test: pg_isready -h 127.0.0.1 -U postgres -d dv_finance_test
+      interval: 1s
+      timeout: 3s
+      retries: 30

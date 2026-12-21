@@ -348,6 +348,7 @@ Altere o schema em `src/lib/db/schema/`, rode `pnpm db:generate`, revise o SQL g
 | `pnpm typecheck`       | `next typegen` + `tsc --noEmit`                                           |
 | `pnpm test`            | testes (Vitest)                                                           |
 | `pnpm test:watch`      | testes em modo watch                                                      |
+| `pnpm test:db`         | testes de integração com um Postgres local (Docker)                       |
 | `pnpm format`          | formata o código com Prettier                                             |
 | `pnpm format:check`    | confere a formatação sem alterar nada                                     |
 | `pnpm db:generate`     | gera migração a partir do schema                                          |
@@ -415,7 +416,17 @@ pnpm test           # uma vez
 pnpm test:watch     # em modo watch
 ```
 
-O [GitHub Actions](.github/workflows/ci.yml) roda em todo PR e na `main`, nesta ordem: `lint`, `typecheck`, `test`, `format:check` e `build`. O check `CI` é obrigatório para mergear na `main`.
+Os testes de integração (`*.db.test.ts`) rodam contra um Postgres de verdade e cobrem o que depende do banco: isolamento entre usuários, compras simultâneas do Apple Pay, geração concorrente dos recorrentes, busca sem acento e índices únicos. Precisam do Docker:
+
+```bash
+docker compose up -d --wait   # sobe o Postgres de teste em 127.0.0.1:5433
+pnpm test:db                  # recria o banco, aplica as migrações e testa
+docker compose down           # para e remove o container
+```
+
+A suíte apaga o banco que usa, por isso só aceita um host local e um nome terminado em `_test`. Ela não lê o `.env.local`; para usar outro Postgres local, defina `TEST_DATABASE_URL` no shell.
+
+O [GitHub Actions](.github/workflows/ci.yml) roda em todo PR e na `main`, nesta ordem: `lint`, `typecheck`, `test`, `test:db`, `format:check` e `build`. O check `CI` é obrigatório para mergear na `main`.
 
 ## Deploy
 
