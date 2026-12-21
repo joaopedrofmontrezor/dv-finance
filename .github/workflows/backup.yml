@@ -1,0 +1,57 @@
+name: Backup
+
+# Backup diário do banco de Production, criptografado, para o Backblaze B2.
+# Configuração, chave do age e restauração: docs/DEPLOY.md, "Backup".
+
+on:
+  schedule:
+    # 07:30 UTC = 04:30 em São Paulo, depois do cron dos recorrentes.
+    - cron: "30 7 * * *"
+  workflow_dispatch:
+
+# Um backup por vez, sem cancelar o que já começou.
+concurrency:
+  group: backup
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    name: Backup
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Guarda os segredos e só aceita execuções da main.
+    environment: backup
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Instala o age
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends age
+
+      - name: Backup
+        run: bash scripts/backup-db.sh
+        env:
+          BACKUP_DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+          BACKUP_AGE_RECIPIENT: ${{ vars.BACKUP_AGE_RECIPIENT }}
+          BACKUP_KEEP: "90"
+          B2_ENDPOINT: ${{ secrets.B2_ENDPOINT }}
+          B2_BUCKET: ${{ secrets.B2_BUCKET }}
+          B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
+          B2_APPLICATION_KEY: ${{ secrets.B2_APPLICATION_KEY }}
+
+      - name: Avisa que deu certo
+        run: curl -fsS -m 10 --retry 3 -o /dev/null -X POST "$PING_URL"
+        env:
+          PING_URL: ${{ secrets.HEALTHCHECKS_BACKUP_URL }}
+
+      - name: Avisa a falha
+        if: failure() || cancelled()
+        run: curl -fsS -m 10 --retry 3 -o /dev/null --data-raw "Backup falhou. Log em $RUN_URL" "$PING_URL/fail"
+        env:
+          PING_URL: ${{ secrets.HEALTHCHECKS_BACKUP_URL }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}

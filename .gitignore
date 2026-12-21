@@ -34,6 +34,11 @@ yarn-error.log*
 .env*
 !.env.example
 
+# backup do banco: dumps e chave do age (docs/DEPLOY.md, "Backup")
+*.dump
+*.age
+backup-age-key*
+
 # vercel
 .vercel
 
