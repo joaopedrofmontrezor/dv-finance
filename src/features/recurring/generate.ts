@@ -1,10 +1,12 @@
 import { and, eq, sql } from "drizzle-orm";
 
+import { reportFailure } from "@/lib/alerts";
 import { todayKey } from "@/lib/dates";
 import { db } from "@/lib/db";
 import { recurringRules, recurringRuns, transactions } from "@/lib/db/schema";
 import { describeError } from "@/lib/errors";
 
+import type { RecurringCronSummary } from "./cron";
 import { dueOccurrences } from "./occurrences";
 import { toGeneratedTransaction } from "./rules";
 
@@ -116,7 +118,8 @@ async function releaseDailyRun(userId: string, today: string) {
 /**
  * Garantia ao abrir o app (SPEC §8): gera os recorrentes do usuário no máximo
  * uma vez por dia. Feita para rodar dentro do `after()`, fora da renderização;
- * nunca lança erro.
+ * nunca lança erro. Se falhar, avisa no check dos recorrentes; o sucesso não
+ * avisa, para não esconder um cron que parou de rodar.
  */
 export async function runDailyRecurring(
   userId: string,
@@ -130,6 +133,11 @@ export async function runDailyRecurring(
       "[recurring] falha ao reservar a geração do dia",
       describeError(error),
     );
+    await reportFailure(
+      "recurring",
+      "[recurring] falha ao reservar a geração do dia",
+      [error],
+    );
     return;
   }
 
@@ -141,14 +149,20 @@ export async function runDailyRecurring(
       describeError(error),
     );
     await releaseDailyRun(userId, today).catch(() => {});
+    await reportFailure("recurring", "[recurring] falha ao gerar recorrentes", [
+      error,
+    ]);
   }
 }
 
 /**
  * Cron diário (SPEC §8): gera para todos os usuários com regra ativa, até hoje
- * em São Paulo, e marca o dia como feito (a abertura do app não repete).
+ * em São Paulo, e marca o dia como feito (a abertura do app não repete). A
+ * falha de um usuário não interrompe os outros: volta em `errors`.
  */
-export async function runRecurringCron(now: Date = new Date()) {
+export async function runRecurringCron(
+  now: Date = new Date(),
+): Promise<{ summary: RecurringCronSummary; errors: unknown[] }> {
   const today = todayKey(now);
   const users = await db
     .selectDistinct({ userId: recurringRules.userId })
@@ -156,14 +170,14 @@ export async function runRecurringCron(now: Date = new Date()) {
     .where(eq(recurringRules.active, true));
 
   let created = 0;
-  let failed = 0;
+  const errors: unknown[] = [];
   for (const { userId } of users) {
     try {
       const result = await generateDueRecurring(userId, today);
       created += result.created;
       await claimDailyRun(userId, today);
     } catch (error) {
-      failed += 1;
+      errors.push(error);
       console.error(
         "[recurring] cron: falha ao gerar para um usuário",
         describeError(error),
@@ -171,5 +185,13 @@ export async function runRecurringCron(now: Date = new Date()) {
     }
   }
 
-  return { date: today, users: users.length, created, failed };
+  return {
+    summary: {
+      date: today,
+      users: users.length,
+      created,
+      failed: errors.length,
+    },
+    errors,
+  };
 }

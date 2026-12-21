@@ -54,6 +54,8 @@ DV Finance é um app pessoal de finanças, instalado no iPhone como PWA. A ideia
 | `BETTER_AUTH_SECRET` | Segredo do Better Auth |
 | `BETTER_AUTH_URL` | URL base do app (ex.: `http://localhost:3000`, `https://dv-finance.vercel.app`). Nas previews, usar a URL dinâmica da Vercel (`VERCEL_URL`) e/ou liberar os domínios de preview do projeto em `trustedOrigins` |
 | `CRON_SECRET` | Protege `/api/cron/*` (a Vercel envia `Authorization: Bearer <CRON_SECRET>`) |
+| `HEALTHCHECKS_RECURRING_URL` | URL de ping (secreta) do check dos recorrentes no Healthchecks.io. Opcional, só em Production; sem ela não há alerta |
+| `HEALTHCHECKS_APPLE_PAY_URL` | O mesmo, para o check do Apple Pay |
 
 ## 3. Regras de domínio
 
@@ -372,6 +374,7 @@ Moradia = aluguel/condomínio; Contas = luz, água, internet, celular.
 - `generateDueRecurring(userId, until)` cria os lançamentos das ocorrências vencidas até `until`, começando depois de `last_generated_on` (ou em `start_date`), respeitando `end_date` e `active`, e atualiza `last_generated_on`.
 - Idempotente via `recurrence_key` único (insert com "on conflict do nothing"), na mesma transação que atualiza `last_generated_on`.
 - O mecanismo principal é o **Vercel Cron** diário (`/api/cron/recurring`, protegido por `CRON_SECRET`), agendado para a madrugada de São Paulo (ex.: `0 6 * * *` em UTC = 03:00 em São Paulo).
+- Se a geração falhar para algum usuário, os outros são gerados normalmente e a rota do cron responde **500** com o resumo, para a execução não aparecer como sucesso. (ver #72)
 - Como garantia, também roda quando o app abre (layout autenticado), mas **no máximo uma vez por dia por usuário** e **fora da renderização** (com `after()` do Next.js ou equivalente), para não atrasar a página.
 - "Hoje" e `until` são sempre calculados no fuso **America/Sao_Paulo**, inclusive no cron, que roda em UTC.
 - **Editar uma regra afeta só as ocorrências futuras.** Os lançamentos já gerados e o `last_generated_on` ficam como estão.
@@ -389,7 +392,7 @@ Moradia = aluguel/condomínio; Contas = luz, água, internet, celular.
 - Tokens de API: só o hash é salvo. Podem ser revogados. O endpoint do Apple Pay aceita até 10 chamadas por minuto por token, com a contagem no banco (§5.2). (ver #74)
 - O service worker **não** guarda em cache páginas dinâmicas nem respostas de `/api` (são dados financeiros).
 - Cabeçalhos HTTP de segurança em todas as rotas, definidos em `src/lib/security-headers.ts` e usados pelo `headers()` do `next.config.ts`: `X-Frame-Options: DENY`, CSP `frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin` e uma `Permissions-Policy` que desliga câmera, microfone, geolocalização, pagamento, USB e Topics (a área de transferência continua liberada para o botão de copiar). O `/sw.js` mantém a CSP própria, numa regra posterior que a substitui. O `Strict-Transport-Security` vem da Vercel. A CSP completa (`script-src`/`style-src`) não entrou: com nonce ela exige renderização dinâmica e é incompatível com o Partial Prerendering do `cacheComponents`. Fica para outra issue. (ver #69)
-- Logs de erro do servidor e dos scripts não trazem a consulta nem os parâmetros do banco: o erro passa por `describeError` (ou `formatError`, nos scripts), de `src/lib/errors.ts`, que mantém só nome, `code` do Postgres, mensagem da causa, tabela e restrição. Uma regra de lint recusa passar o erro cru para `console.error`/`console.warn`. (ver #73)
+- Logs de erro do servidor e dos scripts não trazem a consulta nem os parâmetros do banco: o erro passa por `describeError` (ou `formatError`, nos scripts), de `src/lib/errors.ts`, que mantém só nome, `code` do Postgres, mensagem da causa, tabela e restrição. Falha de conexão vira `ConnectionError` com o motivo no `code` (`ECONNREFUSED`, `CONNECTION_TIMEOUT`, `WEBSOCKET_ERROR`…), sem a mensagem, que pode trazer o host. O WebSocket do Node não informa o motivo ao driver do Neon, então porta recusada, DNS e queda costumam aparecer como `WEBSOCKET_ERROR`. (ver #72) Uma regra de lint recusa passar o erro cru para `console.error`/`console.warn`. (ver #73)
 - O logger padrão do Better Auth (1.7) loga o erro do banco inteiro, com a consulta e os parâmetros: por exemplo `logger.error("Failed to delete session from database", e)` no sign-out, onde o parâmetro é o token da sessão, e `logger.error(e.message)` no tratamento de erros da API. Por isso o `betterAuth` usa `logger: { log: authLog }` (`src/lib/auth-logger.ts`): erros passam por `describeError`, texto é cortado a partir de `Failed query:` e outros objetos são omitidos (o fallback de join loga o `where` com os valores). Limite: o adapter (a fábrica de adapters e o adapter do Drizzle) usa o logger global do Better Auth, que só segue esta configuração dentro de uma requisição; fora dela (nos scripts) cai no padrão. Ali ele loga avisos de configuração e o `where` do fallback de join, não o erro, que sobe e passa por `formatError`. (ver #73)
 - Sessão longa (~60 dias), para não precisar logar toda hora no iPhone.
 - Cadastro público desabilitado; usuários são criados por script (`pnpm user:create`). Conferir na documentação do Better Auth se o `disableSignUp` bloqueia também a criação pelo servidor; se bloquear, o script cria o usuário pelo adapter, usando a função de hash de senha do próprio Better Auth.
@@ -434,6 +437,7 @@ Registro das decisões tomadas antes do início da implementação (10/12/2026).
 - `BETTER_AUTH_URL` nas previews: URL dinâmica da Vercel e/ou `trustedOrigins` com os domínios de preview do projeto. (§2, §9)
 - `user:create`: conferir na documentação; se o `disableSignUp` bloquear, criar pelo adapter com o hash de senha do Better Auth. (§9)
 - Funções da Vercel na região `gru1` (São Paulo), igual ao banco. (§2; ver #3)
+- **Alertas** por serviços externos gratuitos, sem dependência nova: UptimeRobot no `/api/health` a cada 30 min (menos que isso manteria o Neon Free acordado e estouraria o limite de CU-h) e Healthchecks.io para o cron e o Apple Pay, por `fetch` (`src/lib/alerts.ts`). O check dos recorrentes também alerta se o cron não rodar; o do Apple Pay só com falha explícita, porque compras não são periódicas. O aviso não leva a mensagem do erro, que pode ter valores. Alertas e log drains da Vercel exigem plano pago; o Sentry traria uma dependência grande. Passo a passo no `docs/DEPLOY.md`. (ver #72)
 - Service worker manual em `public/sw.js`, sem Serwist (#7): o `@serwist/next` depende de webpack e o `@serwist/turbopack` ainda é experimental e traria dependências novas. Como só assets estáticos vão para o cache, o SW manual é mais simples e fica coberto por testes. (§2)
 
 ### Interface

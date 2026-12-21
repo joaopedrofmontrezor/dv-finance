@@ -321,13 +321,15 @@ Não há cadastro público: o usuário é criado pelo terminal. Para conferir a 
 
 ### Variáveis de ambiente
 
-| Variável                | Uso                                                                                                |
-| ----------------------- | -------------------------------------------------------------------------------------------------- |
-| `DATABASE_URL`          | Connection string do Neon **com pooler**, usada pelo app                                           |
-| `DATABASE_URL_UNPOOLED` | Connection string **direta**, usada só pelo drizzle-kit (`db:generate`, `db:migrate`, `db:studio`) |
-| `BETTER_AUTH_SECRET`    | Segredo do Better Auth (`openssl rand -base64 32`)                                                 |
-| `BETTER_AUTH_URL`       | URL base do app (`http://localhost:3000` localmente). Nas previews da Vercel vem da URL dinâmica   |
-| `CRON_SECRET`           | Protege `/api/cron/*`; a Vercel envia `Authorization: Bearer <CRON_SECRET>`                        |
+| Variável                     | Uso                                                                                                |
+| ---------------------------- | -------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`               | Connection string do Neon **com pooler**, usada pelo app                                           |
+| `DATABASE_URL_UNPOOLED`      | Connection string **direta**, usada só pelo drizzle-kit (`db:generate`, `db:migrate`, `db:studio`) |
+| `BETTER_AUTH_SECRET`         | Segredo do Better Auth (`openssl rand -base64 32`)                                                 |
+| `BETTER_AUTH_URL`            | URL base do app (`http://localhost:3000` localmente). Nas previews da Vercel vem da URL dinâmica   |
+| `CRON_SECRET`                | Protege `/api/cron/*`; a Vercel envia `Authorization: Bearer <CRON_SECRET>`                        |
+| `HEALTHCHECKS_RECURRING_URL` | URL de ping do alerta dos recorrentes (Healthchecks.io); opcional, só em Production                |
+| `HEALTHCHECKS_APPLE_PAY_URL` | O mesmo, para o Apple Pay                                                                          |
 
 > Nunca aponte o ambiente local para a branch `main` do Neon. Ela é só de Production.
 
@@ -419,7 +421,7 @@ O [GitHub Actions](.github/workflows/ci.yml) roda em todo PR e na `main`, nesta 
 
 Deploy contínuo na Vercel: merge na `main` vai para Production (banco `main` do Neon) e cada PR ganha um Preview (banco `dev`). As migrações rodam no build (`pnpm db:migrate && pnpm build`), as funções ficam em `gru1`, perto do banco, e o Vercel Cron chama `/api/cron/recurring` todo dia às 03:00 de São Paulo.
 
-Configuração inicial, variáveis por ambiente, criação do usuário em Production e problemas comuns estão em [`docs/DEPLOY.md`](docs/DEPLOY.md).
+Configuração inicial, variáveis por ambiente, criação do usuário em Production, alertas e problemas comuns estão em [`docs/DEPLOY.md`](docs/DEPLOY.md).
 
 ## Segurança
 
