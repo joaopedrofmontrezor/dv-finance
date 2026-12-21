@@ -421,7 +421,9 @@ O [GitHub Actions](.github/workflows/ci.yml) roda em todo PR e na `main`, nesta 
 
 Deploy contínuo na Vercel: merge na `main` vai para Production (banco `main` do Neon) e cada PR ganha um Preview (banco `dev`). As migrações rodam no build (`pnpm db:migrate && pnpm build`), as funções ficam em `gru1`, perto do banco, e o Vercel Cron chama `/api/cron/recurring` todo dia às 03:00 de São Paulo.
 
-Configuração inicial, variáveis por ambiente, criação do usuário em Production, alertas e problemas comuns estão em [`docs/DEPLOY.md`](docs/DEPLOY.md).
+Um [workflow diário](.github/workflows/backup.yml) guarda uma cópia criptografada do banco de Production fora do Neon, com as últimas 90 cópias.
+
+Configuração inicial, variáveis por ambiente, criação do usuário em Production, alertas, backup e restauração, e problemas comuns estão em [`docs/DEPLOY.md`](docs/DEPLOY.md).
 
 ## Segurança
 
@@ -431,6 +433,7 @@ Configuração inicial, variáveis por ambiente, criação do usuário em Produc
 - **Rate limit** de login guardado no banco, para valer em todas as instâncias da Vercel.
 - **Previews:** só os domínios de preview do próprio projeto são confiáveis no Better Auth, nunca `*.vercel.app` inteiro.
 - **Service worker:** só os assets estáticos (`/_next/static/*`) vão para o cache. Páginas, `/api` e Server Actions sempre vão à rede.
+- **Backup:** criptografado com `age` antes de ser enviado; a chave privada não fica no GitHub nem no provedor.
 - **Segredos:** nenhum `.env` é versionado, exceto o `.env.example`.
 
 ## Como o projeto é tocado

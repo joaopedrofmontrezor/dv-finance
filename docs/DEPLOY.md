@@ -72,6 +72,7 @@ A partir daí o fluxo é automático: push em branch → Preview; merge na `main
 - **Marque "Sensitive"** em `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `BETTER_AUTH_SECRET` e `CRON_SECRET` (Production e Preview) e nas duas `HEALTHCHECKS_*` (Production): o valor deixa de ser exibido no painel depois de salvo.
 - As variáveis valem a partir do **próximo** deploy. Se mudar alguma, faça _Redeploy_ do deploy atual.
 - O Vercel Cron só chama Production; o `CRON_SECRET` de Preview serve para testar `/api/cron/*` à mão.
+- Os segredos do backup do banco não ficam na Vercel, e sim no GitHub (ver [Backup](#backup)).
 - Nada disso vai para o repositório. O `.env.example` lista as variáveis sem valores; o `.env.local` (Neon `dev`) nunca é commitado.
 
 ### Gerando os segredos
@@ -164,6 +165,7 @@ Os logs da Vercel no plano Hobby duram só 1 hora, então ninguém fica sabendo 
 | Cron dos recorrentes falhou **ou não rodou**           | Healthchecks.io, check dos recorrentes | e-mail cadastrado no Healthchecks.io |
 | Geração dos recorrentes ao abrir o app falhou          | Healthchecks.io, check dos recorrentes | e-mail cadastrado no Healthchecks.io |
 | Apple Pay: erro 500 ao registrar ou ao buscar a meta   | Healthchecks.io, check do Apple Pay    | e-mail cadastrado no Healthchecks.io |
+| Backup do banco falhou **ou não rodou**                | Healthchecks.io, check do backup (ver [Backup](#backup)) | e-mail cadastrado no Healthchecks.io |
 
 - O app avisa o Healthchecks.io com um `POST` na URL do check (sucesso) ou na mesma URL + `/fail` (falha). O código fica em `src/lib/alerts.ts`.
 - O corpo do aviso traz o que falhou, o nome do erro e, se for do banco, o código, a tabela e a restrição. A mensagem do erro não vai, porque pode conter valores. Para ver o corpo: check → lista de eventos (_Log_) → clique no evento.
@@ -218,6 +220,175 @@ Depois, dispare o cron à mão em Production (ver [Cron dos recorrentes](#cron-d
 | Recorrentes, com evento de falha | Leia o corpo do evento. Corrigida a causa, dispare o cron à mão: ele é idempotente e, dando certo, volta o check ao normal.                                                     |
 | Recorrentes, sem evento       | O cron não rodou ou recebeu `401`. Confira _Cron Jobs_ na Vercel e o `CRON_SECRET`.                                                                                               |
 | Apple Pay                     | Leia o corpo do evento. `falha ao registrar`: a compra não entrou, lance à mão. `falha ao buscar a meta`: a compra entrou, só faltou o alerta da meta.                              |
+| Backup                        | Veja [Se o backup falhar](#se-o-backup-falhar).                                                                                                                                   |
+
+## Backup
+
+Todo dia, às 04:30 de São Paulo, o workflow [`backup.yml`](../.github/workflows/backup.yml) copia o banco de Production para um bucket privado no Backblaze B2, criptografado, e mantém as **últimas 90 cópias**. A lógica fica em [`scripts/backup-db.sh`](../scripts/backup-db.sh).
+
+**Por que não basta o Neon:** no plano Free (o nosso), a restauração do próprio Neon volta **no máximo 6 horas**, com até 1 GB de mudanças no período. Há 1 snapshot manual e nenhum agendado ([planos do Neon](https://neon.com/docs/introduction/plans), conferido em 21/12/2026). Um erro notado no dia seguinte já não teria volta. Para algo que aconteceu há menos de 6 horas, a restauração do Neon continua sendo o caminho mais rápido.
+
+- **O que vai:** estrutura e dados, inclusive usuários, senhas (hash), tokens de API (hash) e o controle de migrações. Os dados de `session`, `verification`, `rate_limit` e `api_token_rate_limits` ficam de fora: depois de restaurar, é só logar de novo.
+- **Quem lê:** só quem tem a chave privada do `age`, que não está no GitHub nem no Backblaze.
+- **O repositório é público, e os logs do Actions também.** O script não mostra host, tamanho nem contagem de linhas. Nunca publique o dump como artefato do Actions.
+- As execuções manuais contam nas 90 cópias.
+
+### Chave do age
+
+O backup é criptografado com um par de chaves. A **pública** (`age1...`) só criptografa e fica no GitHub. A **privada** (`AGE-SECRET-KEY-1...`) é a única que abre os backups.
+
+> **Sem a chave privada, os backups são inúteis.** Ninguém consegue recuperá-la: nem o GitHub, nem o Backblaze, nem o `age`. Se ela se perder, todas as cópias já feitas estão perdidas.
+
+**Gerar** (uma vez), no Git Bash e fora da pasta do projeto:
+
+```bash
+winget install --id FiloSottile.age --exact   # depois, abra um terminal novo
+cd ~
+age-keygen -pq=false -o backup-age-key.txt    # mostra a chave pública (age1..., 62 caracteres)
+```
+
+O `-pq=false` é necessário: sem ele, as versões novas do `age` geram uma chave pós-quântica (`age1pq...`), que o `age` do Ubuntu usado no GitHub Actions não aceita. A chave clássica funciona em qualquer versão. Ao abrir um backup, o `age` novo mostra um aviso sobre computadores quânticos; pode ignorar.
+
+**Guardar** o conteúdo inteiro do `backup-age-key.txt` em **dois lugares**:
+
+1. No gerenciador de senhas, com o nome "DV Finance: chave do backup (age)".
+2. Numa cópia offline: papel impresso ou um pendrive guardado em casa. Ela cobre a perda do acesso ao gerenciador.
+
+Antes de apagar o arquivo, confira a cópia do gerenciador: cole-a num arquivo novo e rode `age-keygen -y <arquivo>`. Tem que aparecer a mesma chave pública. Depois, apague os dois arquivos.
+
+Não guarde a chave privada no GitHub, no Backblaze, na Vercel nem no `.env.local`.
+
+**Trocar a chave** (vazou, ou por precaução): gere outro par, atualize a variável `BACKUP_AGE_RECIPIENT` e rode o workflow. As cópias antigas continuam precisando da **chave antiga**; guarde-a até a última delas sair da retenção (cerca de 90 dias). Se a antiga vazou, apague do bucket as cópias feitas com ela.
+
+### Configurar
+
+Faça tudo **antes** do merge do workflow. Sem os segredos, a execução diária falha.
+
+**1. Usuário só de leitura no Neon.** Gere uma senha com o comando de [Gerando os segredos](#gerando-os-segredos). No console do Neon, em _SQL Editor_, com a branch `main` selecionada:
+
+```sql
+CREATE ROLE backup_reader WITH LOGIN PASSWORD '<senha gerada>';
+GRANT pg_read_all_data TO backup_reader;
+ALTER ROLE backup_reader SET default_transaction_read_only = on;
+```
+
+O `pg_read_all_data` cobre também as tabelas que forem criadas depois. Crie pelo SQL Editor, e não pela tela _Roles_: os usuários criados na tela recebem `neon_superuser`, que também escreve.
+
+A connection string do backup é a **direta** da `main` (_Connect_, com _Connection pooling_ desligado), trocando o usuário e a senha:
+
+```
+postgresql://backup_reader:<senha>@ep-....sa-east-1.aws.neon.tech/neondb?sslmode=require
+```
+
+**2. Bucket no Backblaze B2.** Crie a conta em <https://www.backblaze.com/sign-up/cloud-storage> (10 GB grátis, sem cartão) e ligue a verificação em duas etapas. Em _Buckets_ → _Create a Bucket_:
+
+- Arquivos: **Private**
+- Default Encryption: **Enable**
+- Object Lock: **Disable** (ele impediria a retenção de apagar)
+- Lifecycle: deixe o padrão. Quem apaga as cópias antigas é o script.
+
+Anote o nome do bucket e o _Endpoint_ (`s3.<região>.backblazeb2.com`).
+
+**3. Chave de aplicação restrita.** A tela do Backblaze só oferece tipos prontos ("Read and Write" etc.). Para dar apenas enviar, listar e apagar, sem baixar, use o CLI:
+
+```bash
+pip install b2
+b2 account authorize        # pede o keyID e a chave mestra (tela Application Keys)
+b2 key create --bucket <bucket> dv-finance-backup listFiles,writeFiles,deleteFiles
+b2 account clear            # tira a chave mestra desta máquina
+```
+
+O `key create` mostra o keyID e a chave, **uma única vez**. A chave mestra não vai para lugar nenhum além desse comando.
+
+**4. Check no Healthchecks.io.** Crie o check **Backup**, _Simple_, com **Period de 1 dia** e **Grace Time de 6 horas** (o agendamento do GitHub pode atrasar). Confirme que a integração de e-mail está ligada.
+
+**5. Environment no GitHub.** Em _Settings → Environments → New environment_, crie `backup`. Em _Deployment branches and tags_, escolha _Selected branches and tags_ e adicione só `main`: assim, um workflow alterado em outra branch não lê os segredos. Depois cadastre os valores; cada comando pede o valor, que não fica no histórico:
+
+```bash
+gh secret set BACKUP_DATABASE_URL --env backup     # passo 1
+gh secret set B2_ENDPOINT --env backup             # https://s3.<região>.backblazeb2.com
+gh secret set B2_BUCKET --env backup
+gh secret set B2_KEY_ID --env backup               # passo 3
+gh secret set B2_APPLICATION_KEY --env backup      # passo 3
+gh secret set HEALTHCHECKS_BACKUP_URL --env backup # passo 4, sem /fail
+gh variable set BACKUP_AGE_RECIPIENT --env backup  # chave PÚBLICA, age1...
+```
+
+Nada disso vai para a Vercel nem para o `.env.local`.
+
+**6. Primeira execução.** Depois do merge, em _Actions → Backup → Run workflow_ (branch `main`). Confira:
+
+- a execução termina verde;
+- o arquivo `dv-finance-<data>.dump.age` aparece no bucket;
+- o check Backup recebe um evento de sucesso.
+
+Em seguida, faça o [teste de restauração](#teste-de-restauração). Um backup que nunca foi restaurado ainda não é garantia.
+
+### Teste de restauração
+
+Faça **a cada 3 meses** (deixe um lembrete recorrente no calendário) e sempre que trocar a chave do `age` ou a versão do Postgres. Leva poucos minutos e não toca em Production. Precisa do Docker Desktop aberto e do `age`.
+
+1. **Gere uma cópia agora:** _Actions → Backup → Run workflow_. Assim a comparação do passo 7 fica exata.
+2. **Baixe a cópia:** no Backblaze, _Browse Files_ → bucket → o `dv-finance-….dump.age` mais recente → _Download_.
+3. **Recupere a chave privada** do gerenciador de senhas, num arquivo temporário `backup-age-key.txt` ao lado do backup. Num teste sim, outro não, use a **cópia offline**, para saber que ela também funciona.
+4. **Crie a branch temporária no Neon:** _Branches → Create branch_, nome `restore-test`, a partir da `main`. Se a tela oferecer expiração automática, escolha 1 dia. Nessa branch, crie o banco vazio `restore_test` (_Databases → Add database_).
+5. **Copie a conexão direta** da branch `restore-test`, banco `restore_test`, com _Connection pooling_ desligado. **Confira que o host é diferente do de Production.**
+6. **Restaure**, no Git Bash, na pasta do arquivo baixado:
+
+   ```bash
+   set -o pipefail
+   read -rs RESTORE_URL && export RESTORE_URL   # cole a conexão e tecle Enter
+
+   age -d -i backup-age-key.txt dv-finance-<data>.dump.age |
+     docker run --rm -i -e RESTORE_URL postgres:18-alpine sh -c \
+       'pg_restore --no-owner --no-acl --no-comments --exit-on-error --dbname="$RESTORE_URL"' &&
+     echo "restauração concluída"
+   ```
+
+   O dump aberto não passa pelo disco. Tem que aparecer `restauração concluída`, sem erros antes.
+
+7. **Compare.** No _SQL Editor_, na branch `restore-test`, rode a consulta no banco `restore_test` e depois no `neondb` (a cópia de Production que veio com a branch):
+
+   ```sql
+   SELECT
+     (SELECT count(*) FROM "user") AS users,
+     (SELECT count(*) FROM transactions) AS transactions,
+     (SELECT sum(amount_cents) FROM transactions) AS total_cents,
+     (SELECT max(created_at) FROM transactions) AS last_transaction,
+     (SELECT count(*) FROM categories) AS categories,
+     (SELECT count(*) FROM recurring_rules) AS recurring_rules,
+     (SELECT count(*) FROM budgets) AS budgets,
+     (SELECT count(*) FROM api_tokens) AS api_tokens,
+     (SELECT count(*) FROM drizzle.__drizzle_migrations) AS migrations;
+   ```
+
+   Os números têm que ser iguais. A única diferença aceitável é um lançamento feito entre os passos 1 e 4.
+
+8. **Limpe:** apague a branch `restore-test` no Neon, o backup baixado e o `backup-age-key.txt`, e rode `unset RESTORE_URL`. A branch e o backup têm dados reais.
+
+### Restaurar de verdade
+
+Restaure sempre num **banco novo e vazio**, nunca por cima do atual: se algo der errado, o banco antigo continua lá.
+
+1. Se o Neon ainda funciona, crie um banco vazio na branch `main` (ex.: `neondb_restored`). Se o projeto se perdeu, crie outro, com Postgres 18 ou mais novo e em `aws-sa-east-1`.
+2. Escolha a cópia **anterior** ao problema e siga os passos 2, 3 e 6 do teste, com a conexão direta do banco novo. Rode a consulta do passo 7 e confira se os números fazem sentido.
+3. Na Vercel, em Production, troque `DATABASE_URL` (com pooler) e `DATABASE_URL_UNPOOLED` (direta) para o banco novo e faça _Redeploy_. O build aplica as migrações que faltarem.
+4. Confira o `/api/health`, faça login e veja o extrato. Lançamentos feitos depois da cópia precisam ser refeitos à mão; os recorrentes voltam sozinhos.
+5. Atualize o segredo `BACKUP_DATABASE_URL` para o banco novo (num projeto novo, crie antes o `backup_reader`) e rode o workflow.
+6. Só apague o banco antigo depois de alguns dias.
+
+### Se o backup falhar
+
+O log em _Actions → Backup_ diz a etapa que falhou.
+
+| Sintoma                                              | Causa provável                                                                                                                                        |
+| ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `variável … não definida`                            | Segredo ou variável ausente no environment `backup`.                                                                                                  |
+| `falha no pg_dump` com `server version mismatch`     | O Neon está num Postgres mais novo que o `POSTGRES_IMAGE` do script. Suba a versão da imagem no script e nos comandos desta seção.                      |
+| `falha no pg_dump` com `password authentication`     | Senha do `backup_reader` errada, ou o usuário não existe na `main`.                                                                                    |
+| Erro do `age` (`malformed recipient` ou `pq plugin`) | `BACKUP_AGE_RECIPIENT` incompleta, ou chave pós-quântica (`age1pq...`). Gere com `-pq=false`.                                                          |
+| `AccessDenied` no envio ou na retenção               | Chave do B2 sem `listFiles`, `writeFiles` ou `deleteFiles`, ou de outro bucket.                                                                        |
+| Alerta sem nenhuma execução no GitHub                | O GitHub desliga agendamentos de repositório público após 60 dias sem atividade. Religue em _Actions → Backup → Enable workflow_ e rode uma vez à mão. |
 
 ## pnpm e Corepack
 
