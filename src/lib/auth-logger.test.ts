@@ -7,8 +7,8 @@ const QUERY = 'delete from "session" where "session"."token" = $1';
 const TOKEN = "token-da-sessao-secreto";
 
 function queryError() {
-  const cause = Object.assign(new Error("connection terminated"), {
-    code: "57P01",
+  const cause = Object.assign(new Error("canceling statement"), {
+    code: "57014",
   });
   return new DrizzleQueryError(QUERY, [TOKEN], cause);
 }
@@ -21,7 +21,7 @@ describe("sanitizeAuthLog", () => {
 
     expect(entries).toEqual([
       "[better-auth] Failed to delete session from database",
-      { name: "Error", code: "57P01", message: "connection terminated" },
+      { name: "Error", code: "57014", message: "canceling statement" },
     ]);
     expect(JSON.stringify(entries)).not.toContain(TOKEN);
     expect(JSON.stringify(entries)).not.toContain("delete from");
@@ -31,7 +31,7 @@ describe("sanitizeAuthLog", () => {
     const entries = sanitizeAuthLog(queryError(), []);
 
     expect(entries[0]).toBe("[better-auth]");
-    expect(entries[1]).toMatchObject({ code: "57P01" });
+    expect(entries[1]).toMatchObject({ code: "57014" });
     expect(JSON.stringify(entries)).not.toContain(TOKEN);
   });
 
@@ -59,6 +59,20 @@ describe("sanitizeAuthLog", () => {
     expect(sanitizeAuthLog("INTERNAL_SERVER_ERROR", [error])).toEqual([
       "[better-auth] INTERNAL_SERVER_ERROR",
       { name: "Error", message: "Failed to get session" },
+    ]);
+  });
+
+  it("identifica a falha de conexão por trás de um erro do Better Auth", () => {
+    const refused = Object.assign(new Error("connect ECONNREFUSED host"), {
+      code: "ECONNREFUSED",
+    });
+    const error = new Error("Failed to get session", {
+      cause: new DrizzleQueryError(QUERY, [TOKEN], refused),
+    });
+
+    expect(sanitizeAuthLog("INTERNAL_SERVER_ERROR", [error])).toEqual([
+      "[better-auth] INTERNAL_SERVER_ERROR",
+      { name: "ConnectionError", code: "ECONNREFUSED" },
     ]);
   });
 
@@ -97,8 +111,8 @@ describe("authLog", () => {
 
     expect(error).toHaveBeenCalledWith("[better-auth] e", {
       name: "Error",
-      code: "57P01",
-      message: "connection terminated",
+      code: "57014",
+      message: "canceling statement",
     });
     expect(warn).toHaveBeenCalledWith("[better-auth] w");
     expect(log).toHaveBeenCalledWith("[better-auth] i");

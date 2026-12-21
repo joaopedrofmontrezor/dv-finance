@@ -1,12 +1,14 @@
 import { connection } from "next/server";
 
+import { handleRecurringCron } from "@/features/recurring/cron";
 import { runRecurringCron } from "@/features/recurring/generate";
+import { reportFailure, reportSuccess } from "@/lib/alerts";
 import { isCronAuthorized } from "@/lib/cron-auth";
-import { describeError } from "@/lib/errors";
 
 /**
  * Cron diário dos lançamentos recorrentes (SPEC §8), agendado no
- * `vercel.json`. A Vercel envia `Authorization: Bearer <CRON_SECRET>`.
+ * `vercel.json`. A Vercel envia `Authorization: Bearer <CRON_SECRET>`. O status
+ * e o alerta ficam em `handleRecurringCron`.
  */
 export async function GET(request: Request) {
   // Com Cache Components, GET pode ser pré-renderizado no build; isto força rodar a cada request.
@@ -21,12 +23,10 @@ export async function GET(request: Request) {
     return Response.json({ ok: false }, { status: 401 });
   }
 
-  try {
-    const result = await runRecurringCron();
-    console.info("[recurring] cron concluído", result);
-    return Response.json({ ok: result.failed === 0, ...result });
-  } catch (error) {
-    console.error("[recurring] cron falhou", describeError(error));
-    return Response.json({ ok: false }, { status: 500 });
-  }
+  const { status, body } = await handleRecurringCron({
+    run: () => runRecurringCron(),
+    reportSuccess: () => reportSuccess("recurring"),
+    reportFailure: (label, errors) => reportFailure("recurring", label, errors),
+  });
+  return Response.json(body, { status });
 }

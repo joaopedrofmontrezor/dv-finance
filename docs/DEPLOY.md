@@ -65,9 +65,11 @@ A partir daí o fluxo é automático: push em branch → Preview; merge na `main
 | `BETTER_AUTH_SECRET`           | segredo de Production                         | segredo de Preview/Dev                 | segredo de Preview/Dev  |
 | `BETTER_AUTH_URL`              | `https://<app>.vercel.app`                    | não cadastrar (ver [Better Auth nas previews](#better-auth-nas-previews)) | `http://localhost:3000` |
 | `CRON_SECRET`                  | segredo de Production                         | segredo de Preview/Dev                 | segredo de Preview/Dev  |
+| `HEALTHCHECKS_RECURRING_URL`   | URL de ping do check (ver [Alertas](#alertas)) | não cadastrar                         | não cadastrar           |
+| `HEALTHCHECKS_APPLE_PAY_URL`   | URL de ping do check (ver [Alertas](#alertas)) | não cadastrar                         | não cadastrar           |
 | `ENABLE_EXPERIMENTAL_COREPACK` | `1`                                           | `1`                                    | `1`                     |
 
-- **Marque "Sensitive"** em `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `BETTER_AUTH_SECRET` e `CRON_SECRET` (Production e Preview): o valor deixa de ser exibido no painel depois de salvo.
+- **Marque "Sensitive"** em `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `BETTER_AUTH_SECRET` e `CRON_SECRET` (Production e Preview) e nas duas `HEALTHCHECKS_*` (Production): o valor deixa de ser exibido no painel depois de salvo.
 - As variáveis valem a partir do **próximo** deploy. Se mudar alguma, faça _Redeploy_ do deploy atual.
 - O Vercel Cron só chama Production; o `CRON_SECRET` de Preview serve para testar `/api/cron/*` à mão.
 - Nada disso vai para o repositório. O `.env.example` lista as variáveis sem valores; o `.env.local` (Neon `dev`) nunca é commitado.
@@ -135,7 +137,7 @@ Os lançamentos recorrentes (SPEC §8) são gerados por um Vercel Cron diário q
 - **Só roda em Production.** Previews não recebem o cron. Para testar fora de Production, chame a rota à mão (abaixo).
 - A rota é pública no `proxy.ts` (`/api/cron`) e se protege sozinha: sem `Authorization: Bearer <CRON_SECRET>`, responde `401`. Se o `CRON_SECRET` não estiver cadastrado no ambiente, **toda** chamada responde `401`, inclusive as da Vercel.
 
-**Conferir as execuções:** no projeto da Vercel, _Observability_ → _Schedules_ → aba **Cron Jobs**. O job `/api/cron/recurring` aparece com o agendamento. Em **View Logs**, os logs de runtime vêm filtrados pelo caminho. Cada execução registra uma linha `[recurring] cron concluído` com `{ date, users, created, failed }`. Erros aparecem como `[recurring] cron: falha ao gerar para um usuário` ou `[recurring] cron falhou`.
+**Conferir as execuções:** no projeto da Vercel, _Observability_ → _Schedules_ → aba **Cron Jobs**. O job `/api/cron/recurring` aparece com o agendamento. Em **View Logs**, os logs de runtime vêm filtrados pelo caminho. Cada execução registra uma linha `[recurring] cron concluído` com `{ date, users, created, failed }`. Erros aparecem como `[recurring] cron: falha ao gerar para um usuário`, seguido de `[recurring] cron concluído com falhas`, ou como `[recurring] cron falhou`. Nos dois casos a rota responde `500`, a execução aparece com erro e chega um alerta (ver [Alertas](#alertas)).
 
 **Disparar à mão** (ex.: o cron falhou, ou para testar logo depois do deploy). A rota é idempotente: rodar de novo não duplica nada.
 
@@ -147,10 +149,75 @@ curl -i -H "Authorization: Bearer $CRON_SECRET" https://<app>.vercel.app/api/cro
 curl -i -H "Authorization: Bearer $CRON_SECRET" http://localhost:3000/api/cron/recurring
 ```
 
-Resposta esperada: `200` com `{ "ok": true, "date": "2026-12-14", "users": 1, "created": 0, "failed": 0 }`. `created` conta só os lançamentos novos. `401` = segredo ausente ou errado. `500` = falha geral (veja os logs).
+Resposta esperada: `200` com `{ "ok": true, "date": "2026-12-14", "users": 1, "created": 0, "failed": 0 }`. `created` conta só os lançamentos novos. `401` = segredo ausente ou errado. `500` com `failed` maior que zero = a geração falhou para algum usuário (os outros foram gerados); `500` só com `{ "ok": false }` = falha geral. Nos dois casos, veja os logs.
 
 - Nas previews, o _Deployment Protection_ barra o `curl` antes de chegar na rota. Teste localmente ou em Production.
 - Não deixe o segredo no histórico do terminal: leia com `read -rs CRON_SECRET` (cole e tecle Enter) antes do `curl`, e `unset CRON_SECRET` depois.
+
+## Alertas
+
+Os logs da Vercel no plano Hobby duram só 1 hora, então ninguém fica sabendo de uma falha por eles. Dois serviços externos e gratuitos avisam:
+
+| O que falha                                            | Quem percebe  | Onde chega o alerta                                  |
+| ------------------------------------------------------ | ------------- | ---------------------------------------------------- |
+| App ou banco fora do ar (`/api/health`)                | UptimeRobot   | e-mail da conta + push no app do UptimeRobot         |
+| Cron dos recorrentes falhou **ou não rodou**           | Healthchecks.io, check dos recorrentes | e-mail cadastrado no Healthchecks.io |
+| Geração dos recorrentes ao abrir o app falhou          | Healthchecks.io, check dos recorrentes | e-mail cadastrado no Healthchecks.io |
+| Apple Pay: erro 500 ao registrar ou ao buscar a meta   | Healthchecks.io, check do Apple Pay    | e-mail cadastrado no Healthchecks.io |
+
+- O app avisa o Healthchecks.io com um `POST` na URL do check (sucesso) ou na mesma URL + `/fail` (falha). O código fica em `src/lib/alerts.ts`.
+- O corpo do aviso traz o que falhou, o nome do erro e, se for do banco, o código, a tabela e a restrição. A mensagem do erro não vai, porque pode conter valores. Para ver o corpo: check → lista de eventos (_Log_) → clique no evento.
+- O alerta sai quando o check **muda de estado**. Falhas seguidas não repetem o e-mail: enquanto o check estiver em alerta, novas falhas só aparecem na lista de eventos. O sucesso seguinte volta o check ao normal.
+- `ConnectionError` no corpo é falha de conexão com o banco (ex.: Neon fora do ar ou host errado na `DATABASE_URL`), e não um erro da consulta. O código diz o motivo quando ele é conhecido; `WEBSOCKET_ERROR` é a falha genérica do driver do Neon.
+- Recusas do Apple Pay (400, 401, 429) não alertam, porque a notificação do iPhone já diz o motivo. Erros ao criar, editar ou excluir uma regra também não, porque aparecem na tela.
+- Se o próprio aviso falhar, a rota responde normalmente e o log mostra uma linha `[alerts]`.
+
+### Healthchecks.io
+
+1. Crie a conta em <https://healthchecks.io> (plano grátis) e confira em _Integrations_ se o seu e-mail está cadastrado e verificado.
+2. Crie o check **Recorrentes**, com agendamento _Simple_:
+   - **Period: 1 dia.** O cron roda uma vez por dia.
+   - **Grace Time: 2 horas.** No Hobby, o cron cai em qualquer minuto entre 06:00 e 06:59 UTC, então duas execuções normais podem ficar quase 25 h separadas. A margem cobre isso com folga. Se o cron não rodar, o alerta chega cerca de 26 h depois do último aviso.
+3. Crie o check **Apple Pay**, também _Simple_, com **Period e Grace Time no máximo: 365 dias cada**.
+   - Compras não são periódicas: dias ou semanas sem usar o Apple Pay são normais e **não podem virar alerta**. O Healthchecks.io sempre exige um período, e o maior possível faz com que, na prática, ele só alerte ao receber uma falha explícita (`/fail`).
+   - Cada compra registrada reinicia a contagem. O silêncio só viraria alerta depois de cerca de 2 anos sem nenhuma compra pelo Atalho.
+   - Se a tela não deixar chegar a 365 dias, use o maior valor que ela aceitar.
+4. Nos dois checks, confirme que a integração de e-mail está ligada.
+5. Na Vercel, cadastre a URL de ping de cada check (`https://hc-ping.com/<uuid>`, sem `/fail`), **só em Production** e como _Sensitive_, e faça _Redeploy_:
+   - `HEALTHCHECKS_RECURRING_URL`: check Recorrentes
+   - `HEALTHCHECKS_APPLE_PAY_URL`: check Apple Pay
+
+As URLs são secretas: quem as tem consegue mandar avisos falsos. Sem as variáveis (local, previews e CI), o app não avisa nada.
+
+**Testar.** Leia a URL com `read -rs PING_URL` (cole e tecle Enter), para ela não ficar no histórico, e faça nos dois checks:
+
+```bash
+curl -fsS -X POST -d "teste de falha" "$PING_URL/fail" # deve chegar o e-mail de falha
+curl -fsS -X POST "$PING_URL"                          # o check volta ao normal
+unset PING_URL
+```
+
+Depois, dispare o cron à mão em Production (ver [Cron dos recorrentes](#cron-dos-recorrentes)): o check Recorrentes deve receber um evento de sucesso. O check do Apple Pay recebe o dele na próxima compra registrada.
+
+### UptimeRobot
+
+1. Crie a conta em <https://uptimerobot.com> (plano grátis), instale o app no iPhone, entre na conta e permita as notificações.
+2. Crie um monitor do tipo HTTP(s):
+   - URL: `https://<app>.vercel.app/api/health`
+   - Intervalo: **30 minutos**
+   - Alertas: e-mail e push do app
+3. Confira se o monitor fica _Up_. O plano grátis usa `HEAD`, que o Next responde pelo `GET` da rota, com o mesmo status: `200` se o banco responde, `503` se não.
+
+**Não diminua o intervalo no plano Free do Neon.** Cada verificação acorda o banco, que só suspende depois de 5 minutos parado. A cada 5 minutos ele quase não dormiria e gastaria perto de 180 CU-h por mês, com um limite de 100 (contas com 0,25 CU); ao atingir o limite, o banco para até o mês seguinte. A cada 30 minutos são cerca de 30 CU-h. Em troca, uma queda pode levar até 30 minutos para ser notada.
+
+### Recebi um alerta. E agora?
+
+| Alerta                        | O que fazer                                                                                                                                                                       |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| UptimeRobot: `/api/health`    | Abra a URL. `503`: veja o status e o consumo do Neon. Sem resposta: veja o último deploy na Vercel.                                                                                |
+| Recorrentes, com evento de falha | Leia o corpo do evento. Corrigida a causa, dispare o cron à mão: ele é idempotente e, dando certo, volta o check ao normal.                                                     |
+| Recorrentes, sem evento       | O cron não rodou ou recebeu `401`. Confira _Cron Jobs_ na Vercel e o `CRON_SECRET`.                                                                                               |
+| Apple Pay                     | Leia o corpo do evento. `falha ao registrar`: a compra não entrou, lance à mão. `falha ao buscar a meta`: a compra entrou, só faltou o alerta da meta.                              |
 
 ## pnpm e Corepack
 
