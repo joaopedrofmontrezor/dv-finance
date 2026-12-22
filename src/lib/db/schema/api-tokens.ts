@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import {
   check,
+  date,
   index,
   integer,
   pgTable,
@@ -31,6 +32,12 @@ export const apiTokens = pgTable(
     /** Começo do token (ex.: `dvf_AbC123`), só para identificar na lista. */
     prefix: text("prefix").notNull(),
     lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+    /**
+     * Início do bloqueio mais recente pelo rate limit do Apple Pay (#85): a
+     * primeira chamada recusada da janela. Ajustes avisa por 7 dias, para
+     * perceber um vazamento e revogar.
+     */
+    rateLimitedAt: timestamp("rate_limited_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true })
       .defaultNow()
       .notNull(),
@@ -49,9 +56,10 @@ export const apiTokens = pgTable(
 export type ApiToken = typeof apiTokens.$inferSelect;
 
 /**
- * Contagem do rate limit do Apple Pay, por token (SPEC §4, §5.2, #74). Uma
- * linha por token, numa janela fixa: a primeira chamada depois do fim da
- * janela abre outra e zera a contagem. No banco, para valer em todas as
+ * Contagem do rate limit do Apple Pay, por token (SPEC §4, §5.2, #74, #85).
+ * Uma linha por token, com dois contadores: o do minuto, numa janela fixa (a
+ * primeira chamada depois do fim da janela abre outra e zera a contagem), e o
+ * do dia do calendário em São Paulo. No banco, para valer em todas as
  * instâncias da Vercel.
  */
 export const apiTokenRateLimits = pgTable(
@@ -62,8 +70,13 @@ export const apiTokenRateLimits = pgTable(
       .references(() => apiTokens.id, { onDelete: "cascade" }),
     windowStart: timestamp("window_start", { withTimezone: true }).notNull(),
     count: integer("count").notNull(),
+    /** Dia (São Paulo) do contador diário; nulo nas linhas anteriores à #85. */
+    dayKey: date("day_key", { mode: "string" }),
+    /** Chamadas no dia `day_key`. */
+    dayCount: integer("day_count").notNull().default(0),
   },
   (table) => [
     check("api_token_rate_limits_count_check", sql`${table.count} > 0`),
+    check("api_token_rate_limits_day_count_check", sql`${table.dayCount} >= 0`),
   ],
 );

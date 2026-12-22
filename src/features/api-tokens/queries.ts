@@ -18,6 +18,7 @@ export async function listApiTokens(userId: string) {
       prefix: apiTokens.prefix,
       createdAt: apiTokens.createdAt,
       lastUsedAt: apiTokens.lastUsedAt,
+      rateLimitedAt: apiTokens.rateLimitedAt,
     })
     .from(apiTokens)
     .where(and(eq(apiTokens.userId, userId), isNull(apiTokens.revokedAt)))

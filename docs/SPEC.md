@@ -166,6 +166,7 @@ Que a categoria é de saída, do mesmo usuário e ativa é conferido na action (
 | token_hash | text unique | SHA-256 do token; o token em si **nunca** é salvo |
 | prefix | text | primeiros caracteres, só para identificar na lista |
 | last_used_at | timestamptz null | |
+| rate_limited_at | timestamptz null | início do bloqueio mais recente pelo rate limit (§5.2); Ajustes avisa por 7 dias |
 | created_at | timestamptz | |
 | revoked_at | timestamptz null | |
 
@@ -177,6 +178,8 @@ Formato do token: `dvf_` + 32 bytes aleatórios em base64url. É exibido **uma �
 | token_id | uuid pk fk → api_tokens | `on delete cascade` |
 | window_start | timestamptz | início da janela atual do rate limit (§5.2) |
 | count | integer | chamadas dentro da janela, > 0 (check no banco) |
+| day_key | date null | dia (São Paulo) do contador diário; nulo nas linhas anteriores à #85 |
+| day_count | integer | chamadas no dia `day_key`, ≥ 0 (check no banco), padrão 0 |
 
 ## 5. Registro automático via Apple Pay
 
@@ -221,6 +224,7 @@ Respostas (sempre JSON e sempre com `message` pronta para notificação):
 | 400 | `occurredAt` mais de 5 minutos à frente de agora | `⚠️ Data no futuro` |
 | 401 | Token ausente, inválido ou revogado | `🔒 Token inválido. Gere um novo em Ajustes.` |
 | 429 | Mais de 10 chamadas no mesmo minuto com o mesmo token (ver abaixo) | `⏳ Muitas compras seguidas. Tente de novo em instantes.` |
+| 429 | Mais de 100 chamadas no mesmo dia com o mesmo token (ver abaixo) | `⏳ Limite de 100 compras por dia atingido. Lance manualmente.` |
 | 500 | Erro inesperado (ex.: banco fora do ar) | `❌ Não consegui registrar agora. Lance manualmente.` |
 
 Corpo de sucesso: `{ id, amountCents, merchant, category: { id, name } | null, budget: { limitCents, spentCents, percent } | null, duplicate, message }`.
@@ -247,6 +251,10 @@ Efeito colateral aceito: duas compras legítimas iguais no mesmo lugar em menos 
 **Concorrência:** a checagem de duplicidade e o insert rodam numa transação com `pg_advisory_xact_lock` por usuário + estabelecimento normalizado + valor. Se o Atalho disparar duas vezes ao mesmo tempo, a segunda chamada espera a primeira e devolve o lançamento dela como duplicado.
 
 **Rate limit:** até **10 chamadas por minuto por token**, contadas no banco (`api_token_rate_limits`) para valer em todas as instâncias da Vercel. A janela é fixa: começa na primeira chamada depois de a anterior acabar e dura 1 minuto. A contagem é um upsert atômico, então chamadas simultâneas não se perdem. Toda chamada autenticada conta, inclusive as recusadas com 400 e os duplicados; sem token válido não conta (adivinhar um é inviável, e o 401 sai antes). A 11ª chamada recebe 429 sem o corpo ser lido. Protege contra um token vazado encher o extrato. Sem `Retry-After`: o Atalho só mostra a `message`. (ver #74)
+
+**Teto diário:** além disso, até **100 chamadas por dia por token**, no dia do calendário em São Paulo, contadas no mesmo upsert (`day_key`, `day_count`). Valem as mesmas regras de contagem, inclusive para as chamadas já recusadas pelo limite do minuto: um token vazado disparando sem parar chega ao teto em uns 10 minutos. A 101ª chamada do dia recebe 429 com a mensagem do teto diário, que vem antes da do minuto (passado o teto, "tente de novo em instantes" não seria verdade). A contagem recomeça à meia-noite de São Paulo. (ver #85)
+
+**Aviso de bloqueio:** a primeira chamada recusada de cada janela (a 11ª do minuto ou a 101ª do dia) grava `api_tokens.rate_limited_at` e manda uma falha para o check do Apple Pay no Healthchecks.io, os dois no `after()`, sem atrasar a resposta. O corpo do aviso diz só qual limite foi atingido (`limite por minuto` ou `limite diário`), sem token, prefixo, id nem valores. As recusas seguintes da mesma janela não repetem, para um token vazado não gerar uma escrita e um aviso por chamada. Em Ajustes → Tokens de API, o token mostra "Bloqueado pelo limite hoje às 14:32. Se não foi você, revogue o token." por 7 dias de calendário depois do último bloqueio. (ver #85)
 
 **Segurança:** nunca logar o token nem o cabeçalho `Authorization`.
 
@@ -391,7 +399,7 @@ Moradia = aluguel/condomínio; Contas = luz, água, internet, celular.
 ## 9. Segurança
 
 - Todas as consultas e mutações filtram por `user_id`, que vem **sempre da sessão** (ou do token de API), nunca de dados enviados pelo cliente.
-- Tokens de API: só o hash é salvo. Podem ser revogados. O endpoint do Apple Pay aceita até 10 chamadas por minuto por token, com a contagem no banco (§5.2). (ver #74)
+- Tokens de API: só o hash é salvo. Podem ser revogados. O endpoint do Apple Pay aceita até 10 chamadas por minuto e 100 por dia por token, com a contagem no banco (§5.2). Um bloqueio aparece em Ajustes → Tokens de API e alerta pelo Healthchecks.io, para perceber um vazamento e revogar. (ver #74, #85)
 - O service worker **não** guarda em cache páginas dinâmicas nem respostas de `/api` (são dados financeiros).
 - Cabeçalhos HTTP de segurança em todas as rotas, definidos em `src/lib/security-headers.ts` e usados pelo `headers()` do `next.config.ts`: `X-Frame-Options: DENY`, CSP `frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin` e uma `Permissions-Policy` que desliga câmera, microfone, geolocalização, pagamento, USB e Topics (a área de transferência continua liberada para o botão de copiar). O `/sw.js` mantém a CSP própria, numa regra posterior que a substitui. O `Strict-Transport-Security` vem da Vercel. A CSP completa (`script-src`/`style-src`) não entrou: com nonce ela exige renderização dinâmica e é incompatível com o Partial Prerendering do `cacheComponents`. Fica para outra issue. (ver #69)
 - Logs de erro do servidor e dos scripts não trazem a consulta nem os parâmetros do banco: o erro passa por `describeError` (ou `formatError`, nos scripts), de `src/lib/errors.ts`, que mantém só nome, `code` do Postgres, mensagem da causa, tabela e restrição. Falha de conexão vira `ConnectionError` com o motivo no `code` (`ECONNREFUSED`, `CONNECTION_TIMEOUT`, `WEBSOCKET_ERROR`…), sem a mensagem, que pode trazer o host. O WebSocket do Node não informa o motivo ao driver do Neon, então porta recusada, DNS e queda costumam aparecer como `WEBSOCKET_ERROR`. (ver #72) Uma regra de lint recusa passar o erro cru para `console.error`/`console.warn`. (ver #73)
@@ -504,6 +512,7 @@ Registro das decisões tomadas antes do início da implementação (10/12/2026).
 ### Tokens de API
 - Em Ajustes → Tokens de API (`/ajustes/tokens`): gerar com nome (até 50 caracteres), listar os ativos (nome, prefixo `dvf_` + 6 caracteres, criado em, último uso) e revogar com confirmação. Revogar preenche `revoked_at` e mantém a linha; os revogados não aparecem na lista. (§4, §9; ver #13)
 - O token aparece uma única vez, num campo somente leitura e selecionável, com botão Copiar. Se a área de transferência falhar (PWA do iOS), o toast manda tocar e segurar no campo. O token só existe no estado do drawer: fechar pede confirmação e o descarta. Nunca vai para toast, URL ou armazenamento local. (§4; ver #13)
+- Bloqueio pelo rate limit nos últimos 7 dias de calendário (São Paulo) aparece na linha do token, em âmbar: "Bloqueado pelo limite ontem às 09:05. Se não foi você, revogue o token." Lógica pura em `apiTokenBlockedLabel` (`src/features/api-tokens/labels.ts`). (§5.2; ver #85)
 - `authenticateApiToken(request)` busca pelo hash e marca `last_used_at` numa consulta só (`update … where token_hash = $1 and revoked_at is null returning user_id`). Cabeçalho ausente ou malformado é recusado sem ir ao banco. Nada é logado. (§5.2, §9; ver #13)
 
 ### Atalho do iPhone

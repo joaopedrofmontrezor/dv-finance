@@ -4,7 +4,10 @@ import Link from "next/link";
 import { Suspense } from "react";
 
 import { ApiTokenManager } from "@/features/api-tokens/components/api-token-manager";
-import { apiTokenUsageLabel } from "@/features/api-tokens/labels";
+import {
+  apiTokenBlockedLabel,
+  apiTokenUsageLabel,
+} from "@/features/api-tokens/labels";
 import { listApiTokens } from "@/features/api-tokens/queries";
 import { requireUser } from "@/lib/session";
 
@@ -46,6 +49,7 @@ async function ApiTokens() {
         name: token.name,
         prefix: token.prefix,
         usage: apiTokenUsageLabel(token, now),
+        blocked: apiTokenBlockedLabel(token.rateLimitedAt, now),
       }))}
     />
   );

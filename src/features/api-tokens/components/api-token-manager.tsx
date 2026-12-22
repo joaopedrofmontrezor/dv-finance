@@ -1,6 +1,6 @@
 "use client";
 
-import { KeyRound, Plus } from "lucide-react";
+import { KeyRound, Plus, TriangleAlert } from "lucide-react";
 import { useState } from "react";
 
 import {
@@ -29,6 +29,8 @@ export type ApiTokenListItem = {
   prefix: string;
   /** Ex.: "Criado hoje · nunca usado". */
   usage: string;
+  /** Aviso de bloqueio pelo rate limit nos últimos 7 dias, ou `null` (#85). */
+  blocked: string | null;
 };
 
 /**
@@ -166,6 +168,12 @@ function TokenRow({ token }: { token: ApiTokenListItem }) {
         <span className="truncate text-xs text-muted-foreground">
           {token.usage}
         </span>
+        {token.blocked ? (
+          <span className="mt-1 flex gap-1.5 text-xs text-amber-700 dark:text-amber-400">
+            <TriangleAlert className="mt-px size-3.5 shrink-0" aria-hidden />
+            <span>{token.blocked}</span>
+          </span>
+        ) : null}
       </span>
 
       <RevokeApiTokenButton tokenId={token.id} tokenName={token.name} />
