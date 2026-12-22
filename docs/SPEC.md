@@ -318,7 +318,7 @@ Navegação mobile-first. **Barra inferior:** Início · Extrato · **[+]** · R
 | Tela | Conteúdo |
 |---|---|
 | **Login** | E-mail e senha. Sem cadastro público. |
-| **Início** (`/`) | Entradas, saídas e saldo do mês; comparação dos gastos com o mesmo período do mês anterior (ver abaixo); top categorias; metas em atenção; contador "A categorizar"; últimos lançamentos. |
+| **Início** (`/`) | Entradas, saídas e saldo do mês; comparação dos gastos com o mesmo período do mês anterior (ver abaixo); top categorias; aviso de Atalho parado (ver abaixo); metas em atenção; contador "A categorizar"; últimos lançamentos. |
 | **Extrato** (`/extrato`) | Seletor de período (Dia / Semana / Mês / Ano / Personalizado) com setas ‹ ›, estado na URL; resumo do período; lista agrupada por dia com total diário; filtros (tipo, categoria, fixo/variável, sem categoria) e busca pela descrição, ignorando maiúsculas e acentos. |
 | **Novo/editar lançamento** (drawer do **+**) | Saída/Entrada; nesta ordem: valor (teclado numérico, com foco), categoria (grade de ícones), descrição (opcional com categoria), data (atalhos Hoje e Ontem + outra data), fixo/variável (só saída, padrão Variável), observação. **Salvar** no cabeçalho do drawer, sempre visível com o teclado aberto. Excluir com confirmação. |
 | **Relatórios** (`/relatorios`) | Abas: **Calendário** (gasto por dia, intensidade de cor; toque abre o dia), **Entradas x Saídas** (barras por mês ou por dia + saldo), **Mensal** (por categoria, % do total, variação vs. mês anterior, fixos x variáveis). |
@@ -328,6 +328,8 @@ Navegação mobile-first. **Barra inferior:** Início · Extrato · **[+]** · R
 **Botão de olho:** esconde todos os valores (`R$ ••••`), inclusive em gráficos e tooltips. A escolha fica guardada num **cookie**, lido no servidor: a página já é renderizada com os valores ocultos, sem "piscar" ao carregar. (Não usar `localStorage`, que só é lido no cliente depois da renderização.)
 
 **Mesmo período do mês anterior:** do dia 1 até o dia de hoje no mês atual, comparado com o dia 1 até o mesmo dia do mês anterior. Nos dias 29 a 31, se o mês anterior for mais curto, o período vai até o último dia dele (ex.: em 31/03, compara com 01/02–28/02).
+
+**Aviso de Atalho parado (Início):** quem já recebeu alguma compra pelo Apple Pay e está há **7 dias** ou mais sem receber outra vê um aviso discreto ("Nenhuma compra do Apple Pay há 9 dias"), que leva a Ajustes → Atalho do iPhone. O **X** adia o aviso por 7 dias.
 
 **Média diária disponível (Metas):** quanto resta do limite ÷ dias restantes no mês, **contando hoje** (ex.: no dia 30 de um mês de 30 dias, divide por 1).
 
@@ -512,3 +514,5 @@ Registro das decisões tomadas antes do início da implementação (10/12/2026).
 - A meta é a do mês do `occurredAt` do lançamento em São Paulo; como o Atalho não envia `occurredAt`, na prática é o mês atual. (§5.2; ver #24)
 - O duplicado (`ℹ️ Já registrado`) também traz `budget` e a linha do alerta: se a primeira resposta se perdeu na rede, é a única notificação que chega. (§5.2; ver #24)
 - Se a busca da meta falhar, a resposta segue `201`/`200` com `budget: null` e sem alerta. O lançamento já foi gravado, e um `500` ("Não consegui registrar") levaria a lançar a compra de novo à mão. (§5.2; ver #24)
+- Aviso de Atalho parado na Início, logo abaixo do resumo do mês: aparece quando a compra do Apple Pay mais recente (pelo `created_at`, como em Ajustes → Atalho) foi há 7 dias de calendário ou mais em São Paulo. Quem nunca recebeu nenhuma não vê o aviso (o Atalho não foi configurado). Pega iPhone sem internet, Atalho desativado e token revogado sem olhar os tokens: o sinal é a compra que não chega. Lógica pura em `src/features/shortcut/stale.ts`. (§6; ver #81)
+- O prazo é fixo (7 dias, `SHORTCUT_STALE_DAYS`): configurável traria tabela e tela sem ganho para um usuário só. Dispensar **adia por 7 dias**, e não "até a próxima compra": se o Atalho estiver quebrado, a próxima compra nunca chegaria e o aviso não voltaria. A dispensa fica num cookie `httpOnly` gravado por Server Action, que expira junto com ela; vale por aparelho, sem migração. Chegando uma compra, o aviso some sozinho. (§6; ver #81)
