@@ -137,6 +137,7 @@ src/
     recurring/
     budgets/
     api-tokens/
+    passkeys/              # login com Face ID (#75)
     reports/
   test/
     db/                    # apoio dos testes de integração (`*.db.test.ts`)

@@ -8,6 +8,7 @@ import {
   apiTokens,
   budgets,
   categories,
+  passkey,
   recurringRules,
   transactions,
   user,
@@ -109,6 +110,29 @@ export async function insertApiToken(
       name: "Atalho iPhone",
       tokenHash: randomUUID(),
       prefix: "dvf_AbC123",
+      ...overrides,
+    })
+    .returning();
+  return row;
+}
+
+export async function insertPasskey(
+  userId: string,
+  overrides: Overrides<typeof passkey> = {},
+) {
+  const [row] = await db
+    .insert(passkey)
+    .values({
+      id: randomUUID(),
+      userId,
+      name: "iPhone",
+      publicKey: "chave-publica-de-teste",
+      credentialID: randomUUID(),
+      counter: 0,
+      deviceType: "multiDevice",
+      backedUp: true,
+      transports: "internal,hybrid",
+      createdAt: new Date("2026-03-10T15:00:00Z"),
       ...overrides,
     })
     .returning();

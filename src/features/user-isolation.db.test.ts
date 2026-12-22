@@ -6,6 +6,7 @@ import {
   apiTokens,
   budgets,
   categories,
+  passkey,
   recurringRules,
   transactions,
 } from "@/lib/db/schema";
@@ -14,6 +15,7 @@ import {
   insertApiToken,
   insertBudget,
   insertCategory,
+  insertPasskey,
   insertRule,
   insertTransaction,
   insertUser,
@@ -42,6 +44,8 @@ import {
   setRecurringRuleActive,
   updateRecurringRule,
 } from "./recurring/actions";
+import { deletePasskey } from "./passkeys/actions";
+import { listPasskeys } from "./passkeys/queries";
 import { generateDueRecurring, generateRule } from "./recurring/generate";
 import { listRecurringRules } from "./recurring/queries";
 import {
@@ -101,6 +105,7 @@ async function insertScenario(name: string, unit: number) {
   const budget = await insertBudget(user.id, category.id, unit * 100);
   const rule = await insertRule(user.id, { categoryId: category.id });
   const token = await insertApiToken(user.id);
+  const userPasskey = await insertPasskey(user.id);
   return {
     user,
     category,
@@ -110,6 +115,7 @@ async function insertScenario(name: string, unit: number) {
     budget,
     rule,
     token,
+    passkey: userPasskey,
   };
 }
 
@@ -147,6 +153,7 @@ async function snapshot(userId: string) {
       .select()
       .from(apiTokens)
       .where(eq(apiTokens.userId, userId)),
+    passkeys: await db.select().from(passkey).where(eq(passkey.userId, userId)),
   };
 }
 
@@ -231,6 +238,10 @@ describe("leituras só trazem dados do próprio usuário", () => {
   it("recorrentes e tokens de API", async () => {
     expect(ids(await listRecurringRules(me.user.id))).toEqual([me.rule.id]);
     expect(ids(await listApiTokens(me.user.id))).toEqual([me.token.id]);
+  });
+
+  it("passkeys", async () => {
+    expect(ids(await listPasskeys(me.user.id))).toEqual([me.passkey.id]);
   });
 
   it("sugestão de categoria, pelo histórico e pelas palavras-chave", async () => {
@@ -365,6 +376,7 @@ describe("ações com dados de outro usuário são recusadas e não mudam nada",
     ["reativar a regra", () => setRecurringRuleActive(other.rule.id, true)],
     ["excluir a regra", () => deleteRecurringRule(other.rule.id)],
     ["revogar o token", () => revokeApiToken(other.token.id)],
+    ["remover a passkey", () => deletePasskey(other.passkey.id)],
   ];
 
   it.each(attempts)("%s", async (_, attempt) => {
@@ -387,6 +399,15 @@ describe("ações com os próprios dados não atingem os do outro usuário", () 
     });
 
     expect(await countUncategorized(me.user.id)).toBe(0);
+    expect(await snapshot(other.user.id)).toEqual(before);
+  });
+
+  it("remover a minha passkey não toca na do outro usuário", async () => {
+    const before = await snapshot(other.user.id);
+
+    expect(await deletePasskey(me.passkey.id)).toEqual({ ok: true });
+
+    expect(await listPasskeys(me.user.id)).toEqual([]);
     expect(await snapshot(other.user.id)).toEqual(before);
   });
 

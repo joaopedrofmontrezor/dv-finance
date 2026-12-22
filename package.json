@@ -21,6 +21,7 @@
     "categories:seed": "tsx scripts/seed-categories.ts"
   },
   "dependencies": {
+    "@better-auth/passkey": "1.7.30",
     "@date-fns/tz": "^1.5.0",
     "@neondatabase/serverless": "^1.2.2",
     "@vercel/functions": "^3.12.2",

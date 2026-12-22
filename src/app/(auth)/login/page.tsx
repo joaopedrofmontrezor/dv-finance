@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { Suspense } from "react";
 
 import { LoginForm } from "@/features/auth/components/login-form";
+import { passkeyConfig } from "@/lib/auth";
 import { getSafeRedirectPath } from "@/lib/auth-routes";
 import { getSession } from "@/lib/session";
 
@@ -34,7 +35,12 @@ async function LoginContent({
   // Já logado: não faz sentido ver o login.
   if (session) redirect(redirectTo);
 
-  return <LoginForm redirectTo={redirectTo} />;
+  return (
+    <LoginForm
+      redirectTo={redirectTo}
+      passkeyEnabled={passkeyConfig !== null}
+    />
+  );
 }
 
 function LoginFormFallback() {
