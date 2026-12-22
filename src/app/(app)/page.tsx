@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import { BudgetAlerts } from "@/features/budgets/components/budget-alerts";
 import { MonthSummary } from "@/features/reports/components/month-summary";
 import { TopCategories } from "@/features/reports/components/top-categories";
+import { ShortcutStaleAlert } from "@/features/shortcut/components/shortcut-stale-alert";
 import { RecentTransactions } from "@/features/transactions/components/recent-transactions";
 import { UncategorizedCard } from "@/features/transactions/components/uncategorized-card";
 import { STATEMENT_PATH } from "@/features/transactions/statement-params";
@@ -18,6 +19,11 @@ export default function Home() {
     <div className="flex flex-1 flex-col gap-6">
       <Suspense fallback={<Loading />}>
         <MonthSummary />
+      </Suspense>
+
+      {/* Só aparece sem compra do Apple Pay há 7 dias; carregando, não ocupa espaço. */}
+      <Suspense fallback={null}>
+        <ShortcutStaleAlert />
       </Suspense>
 
       {/* Só aparece com lançamentos sem categoria; carregando, não ocupa espaço. */}
