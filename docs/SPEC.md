@@ -20,6 +20,7 @@ DV Finance é um app pessoal de finanças, instalado no iPhone como PWA. A ideia
 - Metas de limite de gasto por categoria
 - Botão de olho para esconder os valores
 - Instalável no iPhone como app (PWA)
+- Login com Face ID / Touch ID (passkey), com a senha como alternativa
 
 ## 2. Stack
 
@@ -32,7 +33,7 @@ DV Finance é um app pessoal de finanças, instalado no iPhone como PWA. A ideia
 | Gráficos | Recharts (via componentes de chart do shadcn/ui) |
 | Banco | Postgres no **Neon**, região `aws-sa-east-1` (São Paulo). Branch `main` = só Production; branch `dev` = desenvolvimento local **e** previews da Vercel |
 | ORM / migrações | Drizzle ORM + drizzle-kit (migrações versionadas, nunca `push` em produção). Driver `@neondatabase/serverless` em modo que suporte transações (Pool/WebSocket) |
-| Autenticação | Better Auth (e-mail + senha, adapter Drizzle) |
+| Autenticação | Better Auth (e-mail + senha e passkey pelo plugin oficial `@better-auth/passkey`, adapter Drizzle) |
 | Validação | Zod |
 | Datas | date-fns + @date-fns/tz, locale pt-BR |
 | PWA | Web App Manifest (`src/app/manifest.ts`) + service worker manual em `public/sw.js`, sem Serwist (ver abaixo) |
@@ -82,7 +83,7 @@ DV Finance é um app pessoal de finanças, instalado no iPhone como PWA. A ideia
 
 ## 4. Modelo de dados
 
-Tabelas do Better Auth (`user`, `session`, `account`, `verification`) são geradas pela CLI do Better Auth. O `user.id` é `text`.
+Tabelas do Better Auth (`user`, `session`, `account`, `verification`, `rate_limit` e `passkey`, do plugin de passkey) são geradas pela CLI do Better Auth. O `user.id` é `text`. A `passkey` guarda só a chave pública da credencial (nunca um segredo), o `credential_id`, o contador do WebAuthn, o nome dado em Ajustes e o `created_at`. (ver #75)
 
 ### `categories`
 | Coluna | Tipo | Notas |
@@ -325,13 +326,13 @@ Navegação mobile-first. **Barra inferior:** Início · Extrato · **[+]** · R
 
 | Tela | Conteúdo |
 |---|---|
-| **Login** | E-mail e senha. Sem cadastro público. |
+| **Login** | E-mail e senha, ou **Entrar com Face ID** (passkey). Sem cadastro público. |
 | **Início** (`/`) | Entradas, saídas e saldo do mês; comparação dos gastos com o mesmo período do mês anterior (ver abaixo); top categorias; aviso de Atalho parado (ver abaixo); metas em atenção; contador "A categorizar"; últimos lançamentos. |
 | **Extrato** (`/extrato`) | Seletor de período (Dia / Semana / Mês / Ano / Personalizado) com setas ‹ ›, estado na URL; resumo do período; lista agrupada por dia com total diário; filtros (tipo, categoria, fixo/variável, sem categoria) e busca pela descrição, ignorando maiúsculas e acentos. |
 | **Novo/editar lançamento** (drawer do **+**) | Saída/Entrada; nesta ordem: valor (teclado numérico, com foco), categoria (grade de ícones), descrição (opcional com categoria), data (atalhos Hoje e Ontem + outra data), fixo/variável (só saída, padrão Variável), observação. **Salvar** no cabeçalho do drawer, sempre visível com o teclado aberto. Excluir com confirmação. |
 | **Relatórios** (`/relatorios`) | Abas: **Calendário** (gasto por dia, intensidade de cor; toque abre o dia), **Entradas x Saídas** (barras por mês ou por dia + saldo), **Mensal** (por categoria, % do total, variação vs. mês anterior, fixos x variáveis). |
 | **Metas** (`/metas`) | Limite mensal por categoria, barra de progresso, quanto resta, média diária disponível (ver abaixo). Estados: ok (< 80%), atenção (80–99%), estourou (≥ 100%). |
-| **Ajustes** (`/ajustes`) | Categorias, Recorrentes, Tokens de API, Atalho do iPhone (URL + passos + último registro recebido), Tema, Sair. |
+| **Ajustes** (`/ajustes`) | Categorias, Recorrentes, Tokens de API, Atalho do iPhone (URL + passos + último registro recebido), Tema, Passkeys (Face ID), Sair. |
 
 **Botão de olho:** esconde todos os valores (`R$ ••••`), inclusive em gráficos e tooltips. A escolha fica guardada num **cookie**, lido no servidor: a página já é renderizada com os valores ocultos, sem "piscar" ao carregar. (Não usar `localStorage`, que só é lido no cliente depois da renderização.)
 
@@ -406,6 +407,7 @@ Moradia = aluguel/condomínio; Contas = luz, água, internet, celular.
 - O logger padrão do Better Auth (1.7) loga o erro do banco inteiro, com a consulta e os parâmetros: por exemplo `logger.error("Failed to delete session from database", e)` no sign-out, onde o parâmetro é o token da sessão, e `logger.error(e.message)` no tratamento de erros da API. Por isso o `betterAuth` usa `logger: { log: authLog }` (`src/lib/auth-logger.ts`): erros passam por `describeError`, texto é cortado a partir de `Failed query:` e outros objetos são omitidos (o fallback de join loga o `where` com os valores). Limite: o adapter (a fábrica de adapters e o adapter do Drizzle) usa o logger global do Better Auth, que só segue esta configuração dentro de uma requisição; fora dela (nos scripts) cai no padrão. Ali ele loga avisos de configuração e o `where` do fallback de join, não o erro, que sobe e passa por `formatError`. (ver #73)
 - Backup do banco criptografado com `age` antes de sair do runner. A chave privada fica só com o dono (gerenciador de senhas e cópia offline), fora do GitHub e do Backblaze. O usuário do banco usado no backup só lê (`pg_read_all_data`), e os segredos ficam num environment do GitHub restrito à `main`. Como o repositório é público, o log não traz host, tamanho nem contagens. (ver #71)
 - Sessão longa (~60 dias), para não precisar logar toda hora no iPhone.
+- Passkey (Face ID / Touch ID) pelo plugin `@better-auth/passkey`, com a senha sempre como alternativa. Funciona só no host do `BETTER_AUTH_URL` (Production e `localhost`), nunca nas previews (ver `docs/DEPLOY.md`, "Passkeys"). Cadastrar exige sessão criada há menos de 24 h (`session.freshAge`): quem rouba um cookie de sessão não consegue pôr a própria passkey na conta. O login com passkey exige verificação do usuário (`userVerification: "required"`) e cria a mesma sessão de 60 dias. (ver #75)
 - Cadastro público desabilitado; usuários são criados por script (`pnpm user:create`). Conferir na documentação do Better Auth se o `disableSignUp` bloqueia também a criação pelo servidor; se bloquear, o script cria o usuário pelo adapter, usando a função de hash de senha do próprio Better Auth.
 - Troca de senha por script (`pnpm user:password`): grava o hash pelo adapter do Better Auth e encerra todas as sessões do usuário. Não há "esqueci a senha" no app.
 - Rate limit do Better Auth com as regras padrão (3 tentativas de login a cada 10 s por IP), com a contagem no banco (tabela `rate_limit`), para valer em todas as instâncias da Vercel. O IP vem do `x-forwarded-for`, que a Vercel sobrescreve. (ver #36)
@@ -413,7 +415,7 @@ Moradia = aluguel/condomínio; Contas = luz, água, internet, celular.
 
 ## 10. Fora do escopo (por enquanto)
 
-Web Push, exportação CSV, importação de extrato bancário (OFX), multiusuário com convite. Estão no backlog do board.
+Web Push, exportação CSV, importação de extrato bancário (OFX), multiusuário com convite, 2FA por código (TOTP). Estão no backlog do board.
 
 ## 11. Decisões
 
@@ -451,6 +453,8 @@ Registro das decisões tomadas antes do início da implementação (10/12/2026).
 - **Alertas** por serviços externos gratuitos, sem dependência nova: UptimeRobot no `/api/health` a cada 30 min (menos que isso manteria o Neon Free acordado e estouraria o limite de CU-h) e Healthchecks.io para o cron e o Apple Pay, por `fetch` (`src/lib/alerts.ts`). O check dos recorrentes também alerta se o cron não rodar; o do Apple Pay só com falha explícita, porque compras não são periódicas. O aviso não leva a mensagem do erro, que pode ter valores. Alertas e log drains da Vercel exigem plano pago; o Sentry traria uma dependência grande. Passo a passo no `docs/DEPLOY.md`. (ver #72)
 - **Backup** diário de Production (04:30 de São Paulo) por GitHub Actions (`.github/workflows/backup.yml` e `scripts/backup-db.sh`): `pg_dump` → `age` → bucket privado no Backblaze B2, com as últimas 90 cópias. É diário, e não semanal, porque o Neon Free só restaura até 6 horas atrás. O B2 é grátis até 10 GB e não pede cartão; artefatos do Actions foram descartados porque são públicos. Sessões e contadores de rate limit ficam de fora. O Healthchecks.io avisa se falhar ou não rodar. Configuração, chave e teste de restauração no `docs/DEPLOY.md`. (ver #71)
 - **Testes de integração** (`*.db.test.ts`, `pnpm test:db`) num Postgres 18 em container: service no CI, `compose.yaml` no local. Uma branch temporária do Neon foi descartada: exigiria segredo no CI de um repositório público, não rodaria em PR de fork e gastaria CU-h. O código testado é o mesmo `src/lib/db` da produção: o driver do Neon só fala WebSocket, então os testes trocam a classe do socket por uma conexão TCP (`src/test/db/tcp-websocket.ts`). As migrações do `drizzle/` são aplicadas pelo migrator do Drizzle, num banco recriado a cada execução. A suíte só aceita host local e banco terminado em `_test`. (ver #76)
+- **Passkey** em vez de 2FA por TOTP (#75): o Face ID é mais rápido que digitar um código no iPhone, e a senha fica como reserva. O plugin vem num pacote à parte, `@better-auth/passkey`, do mesmo monorepo do Better Auth, na mesma versão. `rpID` e `origin` saem do `BETTER_AUTH_URL` (`src/lib/passkey-config.ts`); nas previews a passkey fica desligada, porque cada deploy tem um host próprio sob `vercel.app` (Public Suffix List). Trocar o domínio de Production invalida as passkeys: é preciso cadastrar de novo. (§9)
+- Passkey em Ajustes → Passkeys (`/ajustes/passkeys`): cadastrar (nome até 50 caracteres, sugerido pelo aparelho, porque o iPhone não informa o modelo), listar (nome e data) e remover com confirmação. Remover apaga a linha na hora, por Server Action filtrada por `user_id`; dá para remover todas, já que a senha continua. Sessão com mais de 24 h vê "Entrar de novo com a senha", que sai e volta para a página depois do login. O preenchimento automático da passkey no campo de e-mail (`autocomplete="username webauthn"`) ficou para outra issue. (§6; ver #75)
 - Service worker manual em `public/sw.js`, sem Serwist (#7): o `@serwist/next` depende de webpack e o `@serwist/turbopack` ainda é experimental e traria dependências novas. Como só assets estáticos vão para o cache, o SW manual é mais simples e fica coberto por testes. (§2)
 
 ### Interface

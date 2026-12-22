@@ -3,6 +3,7 @@ import {
   KeyRound,
   LogOut,
   Repeat2,
+  ScanFace,
   Smartphone,
   Tags,
 } from "lucide-react";
@@ -75,6 +76,14 @@ export default function SettingsPage() {
         <h2 id="account-heading" className="text-sm font-medium">
           Conta
         </h2>
+        <Link
+          href="/ajustes/passkeys"
+          className="flex min-h-14 items-center gap-3 rounded-xl border px-3 transition-colors outline-none hover:bg-accent/60 focus-visible:ring-[3px] focus-visible:ring-ring/50"
+        >
+          <ScanFace className="size-5 text-muted-foreground" aria-hidden />
+          <span className="flex-1">Passkeys (Face ID)</span>
+          <ChevronRight className="size-4 text-muted-foreground" aria-hidden />
+        </Link>
         <form action={signOut}>
           <Button type="submit" variant="outline" className="h-11 w-full">
             <LogOut aria-hidden />

@@ -20,5 +20,11 @@ export default defineConfig({
     fileParallelism: false,
     unstubGlobals: true,
     restoreMocks: true,
+    // O Postgres em Docker pode ser lento na máquina de desenvolvimento (ex.:
+    // Docker Desktop no Windows): o `truncate` do `beforeEach` e os primeiros
+    // testes de um arquivo chegam a passar dos 5 s e 10 s padrão do Vitest,
+    // sem erro de verdade. 30 s dá folga sem esconder um teste travado.
+    testTimeout: 30_000,
+    hookTimeout: 30_000,
   },
 });

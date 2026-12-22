@@ -13,9 +13,15 @@ export const getSession = cache(async () => {
   return auth.api.getSession({ headers: await headers() });
 });
 
-/** Usuário logado; sem sessão, redireciona para `/login`. */
-export async function requireUser() {
+/** Sessão e usuário logado; sem sessão, redireciona para `/login`. */
+export async function requireSession() {
   const session = await getSession();
   if (!session) redirect(LOGIN_PATH);
+  return session;
+}
+
+/** Usuário logado; sem sessão, redireciona para `/login`. */
+export async function requireUser() {
+  const session = await requireSession();
   return session.user;
 }

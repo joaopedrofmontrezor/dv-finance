@@ -413,6 +413,43 @@ Nas previews, cada deploy tem uma URL diferente, então não dá para fixar `BET
 - **Nunca** se libera `*.vercel.app` inteiro, porque qualquer projeto de qualquer pessoa usa esse domínio. Há um teste garantindo isso.
 - Depende das _System Environment Variables_ ligadas (passo 5 da primeira configuração).
 - O preview usa o banco `dev`: o login é o mesmo usuário que você criou localmente.
+- Nas previews a passkey (Face ID) fica desligada: veja a próxima seção.
+
+## Passkeys (Face ID)
+
+O login com Face ID / Touch ID usa passkeys (WebAuthn), pelo plugin `@better-auth/passkey` (SPEC §9, #75). A senha continua valendo sempre.
+
+### Onde funciona
+
+Uma passkey fica presa a um domínio, o `rpID`. O app usa como `rpID` o host do `BETTER_AUTH_URL`, e como origem aceita só a origem dele (`src/lib/passkey-config.ts`):
+
+| Ambiente   | `BETTER_AUTH_URL`          | `rpID`             | Passkey                |
+| ---------- | -------------------------- | ------------------ | ---------------------- |
+| Production | `https://<app>.vercel.app` | `<app>.vercel.app` | funciona               |
+| Local      | `http://localhost:3000`    | `localhost`        | funciona               |
+| Preview    | não cadastrada             | —                  | desligada (só a senha) |
+
+- **Por que não nas previews:** cada deploy de preview tem um host próprio (`VERCEL_URL` e `VERCEL_BRANCH_URL`), todos sob `vercel.app`. O `vercel.app` está na [Public Suffix List](https://publicsuffix.org/), então o navegador não aceita ele como `rpID` comum a todos. Uma passkey cadastrada num preview só valeria naquele host, e o banco `dev` (o mesmo do localhost) ficaria com passkeys que não funcionam em nenhum outro lugar. Por isso, nas previews, o botão "Entrar com Face ID" não aparece, Ajustes → Passkeys explica que ali só vale a senha e o servidor recusa as cerimônias (`origin: []`).
+- **Local:** `localhost` é aceito pelo navegador mesmo sem HTTPS. Abra pelo `http://localhost:3000`, não pelo IP da máquina na rede (ex.: `192.168.0.10:3000`): ali o host não bate com o `rpID` e a passkey falha. Para testar no iPhone de verdade, use Production. No Chrome do computador, dá para simular um autenticador em DevTools → _More tools_ → _WebAuthn_.
+- **Passkeys de Production e do local são separadas:** uma passkey criada no localhost não entra em Production, e vice-versa.
+
+### Trocar o domínio invalida as passkeys
+
+Se o endereço de Production mudar (outro `*.vercel.app` ou um domínio próprio) e o `BETTER_AUTH_URL` for atualizado, **todas as passkeys cadastradas deixam de funcionar**: elas continuam presas ao domínio antigo. Não há como migrá-las. Depois da troca:
+
+1. Entre com e-mail e senha no endereço novo.
+2. Em Ajustes → Passkeys, remova as antigas e cadastre de novo em cada aparelho.
+3. No iPhone, apague a passkey antiga em Ajustes → Senhas, para ela não aparecer mais.
+
+Manter o domínio antigo apontando para o app não resolve: a passkey só funciona no domínio exato em que foi criada.
+
+### No iPhone (app instalado)
+
+- O app instalado na tela de início roda na mesma origem do Safari, então a mesma passkey vale nos dois. Ela fica nas Chaves do iCloud e aparece também nos outros aparelhos Apple da mesma conta.
+- **Cadastrar:** Ajustes → Passkeys → **Cadastrar passkey** → confirme o nome → **Cadastrar** → Face ID. Por segurança, só uma sessão aberta há menos de 24 horas pode cadastrar. Se a sessão for mais antiga, a tela mostra **Entrar de novo com a senha**, que sai e volta para Ajustes → Passkeys depois do login.
+- **Entrar:** na tela de login, **Entrar com Face ID**. Se a passkey falhar ou for cancelada, a mensagem oferece a senha.
+- **Remover:** Ajustes → Passkeys → **Remover**. Ela deixa de entrar na hora, mas continua no iPhone (Ajustes → Senhas) até ser apagada lá. Tentar entrar com ela mostra "Essa passkey não está mais cadastrada".
+- **Trocar a senha** (`pnpm user:password`) encerra as sessões, mas não apaga as passkeys.
 
 ## Criando o usuário em Production
 
@@ -504,3 +541,5 @@ Para conferir em Production: na tela de login, erre a senha 4 vezes seguidas, em
 | Funções em `iad1`                                    | Deploy anterior ao `vercel.json` (ex.: o deploy inicial da importação). Faça um novo. |
 | Build usa pnpm 9/10                                  | `ENABLE_EXPERIMENTAL_COREPACK` ausente naquele ambiente.                             |
 | Cron dos recorrentes com `401` nos logs              | `CRON_SECRET` ausente em Production, ou cadastrado depois do último deploy (faça _Redeploy_). |
+| "Entrar com Face ID" não aparece                     | Preview (desligado de propósito) ou navegador sem WebAuthn. Veja [Passkeys](#passkeys-face-id). |
+| Face ID falha com "não funciona neste endereço"      | O host não é o do `BETTER_AUTH_URL` (ex.: IP da rede local, domínio trocado). Veja [Passkeys](#passkeys-face-id). |
