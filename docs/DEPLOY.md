@@ -165,13 +165,15 @@ Os logs da Vercel no plano Hobby duram só 1 hora, então ninguém fica sabendo 
 | Cron dos recorrentes falhou **ou não rodou**           | Healthchecks.io, check dos recorrentes | e-mail cadastrado no Healthchecks.io |
 | Geração dos recorrentes ao abrir o app falhou          | Healthchecks.io, check dos recorrentes | e-mail cadastrado no Healthchecks.io |
 | Apple Pay: erro 500 ao registrar ou ao buscar a meta   | Healthchecks.io, check do Apple Pay    | e-mail cadastrado no Healthchecks.io |
+| Apple Pay: token bloqueado pelo rate limit (`429`)      | Healthchecks.io, check do Apple Pay    | e-mail cadastrado no Healthchecks.io |
 | Backup do banco falhou **ou não rodou**                | Healthchecks.io, check do backup (ver [Backup](#backup)) | e-mail cadastrado no Healthchecks.io |
 
 - O app avisa o Healthchecks.io com um `POST` na URL do check (sucesso) ou na mesma URL + `/fail` (falha). O código fica em `src/lib/alerts.ts`.
 - O corpo do aviso traz o que falhou, o nome do erro e, se for do banco, o código, a tabela e a restrição. A mensagem do erro não vai, porque pode conter valores. Para ver o corpo: check → lista de eventos (_Log_) → clique no evento.
 - O alerta sai quando o check **muda de estado**. Falhas seguidas não repetem o e-mail: enquanto o check estiver em alerta, novas falhas só aparecem na lista de eventos. O sucesso seguinte volta o check ao normal.
 - `ConnectionError` no corpo é falha de conexão com o banco (ex.: Neon fora do ar ou host errado na `DATABASE_URL`), e não um erro da consulta. O código diz o motivo quando ele é conhecido; `WEBSOCKET_ERROR` é a falha genérica do driver do Neon.
-- Recusas do Apple Pay (400, 401, 429) não alertam, porque a notificação do iPhone já diz o motivo. Erros ao criar, editar ou excluir uma regra também não, porque aparecem na tela.
+- Recusas do Apple Pay com 400 e 401 não alertam, porque a notificação do iPhone já diz o motivo. Erros ao criar, editar ou excluir uma regra também não, porque aparecem na tela.
+- O `429` do Apple Pay alerta, porque pode ser um token vazado. O aviso sai só na primeira chamada recusada de cada janela (do minuto ou do dia) e diz só qual limite foi atingido, sem token, prefixo, id nem valores. A próxima compra registrada volta o check ao normal.
 - Se o próprio aviso falhar, a rota responde normalmente e o log mostra uma linha `[alerts]`.
 
 ### Healthchecks.io
@@ -219,7 +221,7 @@ Depois, dispare o cron à mão em Production (ver [Cron dos recorrentes](#cron-d
 | UptimeRobot: `/api/health`    | Abra a URL. `503`: veja o status e o consumo do Neon. Sem resposta: veja o último deploy na Vercel.                                                                                |
 | Recorrentes, com evento de falha | Leia o corpo do evento. Corrigida a causa, dispare o cron à mão: ele é idempotente e, dando certo, volta o check ao normal.                                                     |
 | Recorrentes, sem evento       | O cron não rodou ou recebeu `401`. Confira _Cron Jobs_ na Vercel e o `CRON_SECRET`.                                                                                               |
-| Apple Pay                     | Leia o corpo do evento. `falha ao registrar`: a compra não entrou, lance à mão. `falha ao buscar a meta`: a compra entrou, só faltou o alerta da meta.                              |
+| Apple Pay                     | Leia o corpo do evento. `falha ao registrar`: a compra não entrou, lance à mão. `falha ao buscar a meta`: a compra entrou, só faltou o alerta da meta. `token bloqueado pelo limite` (por minuto ou diário): se não foi você, revogue o token em Ajustes e gere outro. |
 | Backup                        | Veja [Se o backup falhar](#se-o-backup-falhar).                                                                                                                                   |
 
 ## Backup

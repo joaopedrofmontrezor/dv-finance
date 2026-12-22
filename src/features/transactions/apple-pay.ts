@@ -1,7 +1,12 @@
 import { z } from "zod";
 
 import type { AuthenticatedApiToken } from "@/features/api-tokens/authenticate";
-import { APPLE_PAY_RATE_LIMIT } from "@/features/api-tokens/rate-limit";
+import {
+  APPLE_PAY_DAILY_LIMIT,
+  APPLE_PAY_RATE_LIMIT,
+  type ConsumeApiTokenRateLimit,
+  type RateLimitCounts,
+} from "@/features/api-tokens/rate-limit";
 import {
   budgetPercent,
   budgetStatus,
@@ -35,6 +40,7 @@ export const CARD_MAX_LENGTH = 100;
 export const MESSAGES = {
   unauthorized: "🔒 Token inválido. Gere um novo em Ajustes.",
   rateLimited: "⏳ Muitas compras seguidas. Tente de novo em instantes.",
+  dailyLimited: `⏳ Limite de ${APPLE_PAY_DAILY_LIMIT} compras por dia atingido. Lance manualmente.`,
   invalidBody: "⚠️ Dados inválidos. Confira o corpo enviado pelo Atalho.",
   missingAmount: "⚠️ Valor não informado.",
   missingMerchant: "⚠️ Estabelecimento não informado.",
@@ -104,14 +110,30 @@ export type RecordApplePay = (
   suggest: () => Promise<SuggestedCategory | null>,
 ) => Promise<RecordResult>;
 
+/** Qual limite recusou a chamada (#85). */
+export type RateLimitKind = "minute" | "day";
+
+/** Início de um bloqueio: a primeira chamada recusada da janela (#85). */
+export type RateLimitBlock = {
+  tokenId: string;
+  limit: RateLimitKind;
+  at: Date;
+};
+
 export type ApplePayDeps = {
   /** Dono e id do token de API, ou `null` (ausente, inválido ou revogado). */
   authenticate: (request: Request) => Promise<AuthenticatedApiToken | null>;
   /**
-   * Conta mais uma chamada do token e devolve quantas já houve na janela
-   * atual, contando esta (rate limit, #74).
+   * Conta mais uma chamada do token e devolve quantas já houve no minuto e no
+   * dia, contando esta (rate limit, #74, #85).
    */
-  consumeRateLimit: (tokenId: string, now: Date) => Promise<number>;
+  consumeRateLimit: ConsumeApiTokenRateLimit;
+  /**
+   * Chamado só na primeira chamada recusada de cada janela (do minuto ou do
+   * dia), para marcar o token e avisar o Healthchecks.io sem repetir a cada
+   * chamada de um token vazado. Não pode atrasar a resposta.
+   */
+  onRateLimited: (block: RateLimitBlock) => void;
   suggestCategory: (
     userId: string,
     merchant: NormalizedMerchant,
@@ -159,6 +181,32 @@ const reject = (status: number, message: string): ApplePayResult => ({
   status,
   body: { message },
 });
+
+/**
+ * Qual limite recusa a chamada, se algum, e se ela é a primeira recusada da
+ * janela. O teto diário vem antes: passado dele, "tente de novo em instantes"
+ * não seria verdade. As contagens são atômicas, então só uma chamada vê o
+ * número logo acima do limite.
+ */
+export function rateLimitBlock(
+  counts: RateLimitCounts,
+): { limit: RateLimitKind; first: boolean } | null {
+  if (counts.day > APPLE_PAY_DAILY_LIMIT) {
+    return { limit: "day", first: counts.day === APPLE_PAY_DAILY_LIMIT + 1 };
+  }
+  if (counts.minute > APPLE_PAY_RATE_LIMIT) {
+    return {
+      limit: "minute",
+      first: counts.minute === APPLE_PAY_RATE_LIMIT + 1,
+    };
+  }
+  return null;
+}
+
+const RATE_LIMIT_MESSAGES: Record<RateLimitKind, string> = {
+  minute: MESSAGES.rateLimited,
+  day: MESSAGES.dailyLimited,
+};
 
 /** O valor como veio do Atalho, para as mensagens de rejeição. */
 function receivedAmount(amount: string | number): string {
@@ -261,7 +309,8 @@ export function merchantDescription(raw: string): string {
 }
 
 /**
- * Fluxo do §5.2: token → rate limit (por token, #74) → corpo (Zod) → valor (§5.4, com o teto) →
+ * Fluxo do §5.2: token → rate limit (por token, por minuto e por dia; #74,
+ * #85) → corpo (Zod) → valor (§5.4, com o teto) →
  * estabelecimento (§5.3) → data → duplicidade → categoria (§5.5) → insert →
  * meta da categoria (alerta a partir de 80%, inclusive no duplicado).
  * Toda resposta, inclusive de erro, traz uma `message` pronta para a
@@ -280,8 +329,17 @@ export async function handleApplePay(
   // Toda chamada autenticada conta, inclusive as recusadas abaixo e os
   // duplicados. Sem token válido não conta: adivinhar um é inviável.
   const now = deps.now();
-  const calls = await deps.consumeRateLimit(token.tokenId, now);
-  if (calls > APPLE_PAY_RATE_LIMIT) return reject(429, MESSAGES.rateLimited);
+  const block = rateLimitBlock(await deps.consumeRateLimit(token.tokenId, now));
+  if (block) {
+    if (block.first) {
+      deps.onRateLimited({
+        tokenId: token.tokenId,
+        limit: block.limit,
+        at: now,
+      });
+    }
+    return reject(429, RATE_LIMIT_MESSAGES[block.limit]);
+  }
 
   let json: unknown;
   try {

@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { SuggestedCategory } from "@/features/categorization/suggest";
 import {
+  APPLE_PAY_DAILY_LIMIT,
   APPLE_PAY_RATE_LIMIT,
   APPLE_PAY_RATE_WINDOW_MS,
 } from "@/features/api-tokens/rate-limit";
@@ -15,6 +16,7 @@ import {
   handleApplePay,
   MESSAGES,
   merchantDescription,
+  rateLimitBlock,
   type RecordApplePay,
 } from "./apple-pay";
 
@@ -40,7 +42,8 @@ function request(body: unknown, authorization = `Bearer ${TOKEN}`) {
  * aplica a regra de duplicidade como a consulta real (mesmo usuário,
  * estabelecimento normalizado e valor, nos últimos 3 minutos). As metas
  * (`budgets`: id da categoria → limite) somam o gasto do mês em São Paulo.
- * O rate limit conta por token numa janela fixa, como o upsert real.
+ * O rate limit conta por token numa janela fixa e no dia de São Paulo, como o
+ * upsert real.
  */
 function setup(
   options: {
@@ -107,21 +110,34 @@ function setup(
     [`Bearer ${TOKEN}`]: "token-1",
     [`Bearer ${OTHER_TOKEN}`]: "token-2",
   };
-  const windows = new Map<string, { start: Date; count: number }>();
+  const windows = new Map<
+    string,
+    { start: Date; count: number; dayKey: string; dayCount: number }
+  >();
   const consumeRateLimit = vi.fn<ApplePayDeps["consumeRateLimit"]>(
     async (tokenId, now) => {
-      const window = windows.get(tokenId);
-      if (
-        !window ||
-        now.getTime() - window.start.getTime() >= APPLE_PAY_RATE_WINDOW_MS
-      ) {
-        windows.set(tokenId, { start: now, count: 1 });
-        return 1;
+      const today = toDateKey(now);
+      const window = windows.get(tokenId) ?? {
+        start: now,
+        count: 0,
+        dayKey: today,
+        dayCount: 0,
+      };
+      if (now.getTime() - window.start.getTime() >= APPLE_PAY_RATE_WINDOW_MS) {
+        window.start = now;
+        window.count = 0;
+      }
+      if (window.dayKey !== today) {
+        window.dayKey = today;
+        window.dayCount = 0;
       }
       window.count += 1;
-      return window.count;
+      window.dayCount += 1;
+      windows.set(tokenId, window);
+      return { minute: window.count, day: window.dayCount };
     },
   );
+  const onRateLimited = vi.fn<ApplePayDeps["onRateLimited"]>();
 
   const deps: ApplePayDeps = {
     authenticate: async (req) => {
@@ -129,6 +145,7 @@ function setup(
       return tokenId && userId ? { userId, tokenId } : null;
     },
     consumeRateLimit,
+    onRateLimited,
     suggestCategory,
     record,
     onRecorded,
@@ -146,6 +163,7 @@ function setup(
     getBudget,
     onBudgetError,
     consumeRateLimit,
+    onRateLimited,
     advance(ms: number) {
       clock = new Date(clock.getTime() + ms);
     },
@@ -584,6 +602,31 @@ describe("handleApplePay: rate limit", () => {
     expect(result.status).toBe(429);
   });
 
+  it("avisa o início do bloqueio uma vez por janela, sem o token", async () => {
+    const ctx = setup();
+    await purchases(ctx, APPLE_PAY_RATE_LIMIT + 3);
+
+    expect(ctx.onRateLimited).toHaveBeenCalledTimes(1);
+    expect(ctx.onRateLimited).toHaveBeenCalledWith({
+      tokenId: "token-1",
+      limit: "minute",
+      at: NOW,
+    });
+
+    ctx.advance(APPLE_PAY_RATE_WINDOW_MS);
+    await purchases(ctx, APPLE_PAY_RATE_LIMIT + 1);
+
+    expect(ctx.onRateLimited).toHaveBeenCalledTimes(2);
+    expect(JSON.stringify(ctx.onRateLimited.mock.calls)).not.toContain(TOKEN);
+  });
+
+  it("não avisa nada abaixo do limite", async () => {
+    const ctx = setup();
+    await purchases(ctx, APPLE_PAY_RATE_LIMIT);
+
+    expect(ctx.onRateLimited).not.toHaveBeenCalled();
+  });
+
   it("token inválido não conta", async () => {
     const ctx = setup();
 
@@ -600,6 +643,126 @@ describe("handleApplePay: rate limit", () => {
       "db fora",
     );
     expect(ctx.record).not.toHaveBeenCalled();
+  });
+});
+
+describe("handleApplePay: teto diário", () => {
+  /**
+   * `count` chamadas pelo token, no ritmo do limite por minuto (o relógio anda
+   * 1 minuto a cada `APPLE_PAY_RATE_LIMIT`), cada uma com um valor diferente.
+   */
+  async function paced(ctx: ReturnType<typeof setup>, count: number) {
+    const results = [];
+    for (let i = 0; i < count; i++) {
+      if (i > 0 && i % APPLE_PAY_RATE_LIMIT === 0) {
+        ctx.advance(APPLE_PAY_RATE_WINDOW_MS);
+      }
+      results.push(
+        await handleApplePay(
+          request({ amount: `R$ ${i + 1},00`, merchant: "Padaria" }),
+          ctx.deps,
+        ),
+      );
+    }
+    return results;
+  }
+
+  it(`aceita ${APPLE_PAY_DAILY_LIMIT} chamadas no dia e recusa a seguinte com 429, sem ler o corpo nem gravar`, async () => {
+    const ctx = setup();
+
+    const accepted = await paced(ctx, APPLE_PAY_DAILY_LIMIT);
+    expect(accepted.every((result) => result.status === 201)).toBe(true);
+
+    ctx.advance(APPLE_PAY_RATE_WINDOW_MS);
+    ctx.record.mockClear();
+    const blocked = await handleApplePay(request("{"), ctx.deps);
+
+    expect(blocked).toEqual({
+      status: 429,
+      body: {
+        message:
+          "⏳ Limite de 100 compras por dia atingido. Lance manualmente.",
+      },
+    });
+    expect(ctx.record).not.toHaveBeenCalled();
+    expect(ctx.onRateLimited).toHaveBeenCalledTimes(1);
+    expect(ctx.onRateLimited).toHaveBeenCalledWith(
+      expect.objectContaining({ tokenId: "token-1", limit: "day" }),
+    );
+  });
+
+  it("o teto diário vence o limite por minuto e avisa só uma vez no dia", async () => {
+    const ctx = setup();
+    await paced(ctx, APPLE_PAY_DAILY_LIMIT);
+
+    // Ainda no minuto da 100ª chamada: o minuto também estourou.
+    const results = [];
+    for (let i = 0; i < 3; i++) {
+      results.push(await handleApplePay(request(PURCHASE), ctx.deps));
+    }
+
+    expect(results.map((result) => result.body.message)).toEqual(
+      Array(3).fill(MESSAGES.dailyLimited),
+    );
+    expect(ctx.onRateLimited).toHaveBeenCalledTimes(1);
+    expect(ctx.onRateLimited).toHaveBeenLastCalledWith(
+      expect.objectContaining({ limit: "day" }),
+    );
+  });
+
+  it("libera de novo no dia seguinte, em São Paulo", async () => {
+    const ctx = setup();
+    await paced(ctx, APPLE_PAY_DAILY_LIMIT + 1);
+
+    // 14/12 12:10 → 15/12 00:00 em São Paulo (03:00 UTC).
+    ctx.advance(new Date("2026-12-15T03:00:00Z").getTime() - NOW.getTime());
+    const result = await handleApplePay(request(PURCHASE), ctx.deps);
+
+    expect(result.status).toBe(201);
+  });
+
+  it("conta cada token separado", async () => {
+    const ctx = setup();
+    await paced(ctx, APPLE_PAY_DAILY_LIMIT + 1);
+
+    const result = await handleApplePay(
+      request(PURCHASE, `Bearer ${OTHER_TOKEN}`),
+      ctx.deps,
+    );
+
+    expect(result.status).toBe(201);
+  });
+});
+
+describe("rateLimitBlock", () => {
+  const MINUTE = APPLE_PAY_RATE_LIMIT;
+  const DAY = APPLE_PAY_DAILY_LIMIT;
+
+  it.each([
+    [{ minute: 1, day: 1 }, null],
+    [{ minute: MINUTE, day: DAY }, null],
+    [
+      { minute: MINUTE + 1, day: 20 },
+      { limit: "minute", first: true },
+    ],
+    [
+      { minute: MINUTE + 2, day: 20 },
+      { limit: "minute", first: false },
+    ],
+    [
+      { minute: 1, day: DAY + 1 },
+      { limit: "day", first: true },
+    ],
+    [
+      { minute: MINUTE + 1, day: DAY + 1 },
+      { limit: "day", first: true },
+    ],
+    [
+      { minute: MINUTE + 1, day: DAY + 5 },
+      { limit: "day", first: false },
+    ],
+  ])("%o → %o", (counts, expected) => {
+    expect(rateLimitBlock(counts)).toEqual(expected);
   });
 });
 

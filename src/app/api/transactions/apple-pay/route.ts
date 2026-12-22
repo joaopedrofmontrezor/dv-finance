@@ -2,20 +2,54 @@ import { revalidatePath } from "next/cache";
 import { after, connection } from "next/server";
 
 import { authenticateApiToken } from "@/features/api-tokens/authenticate";
-import { consumeApiTokenRateLimitInDb } from "@/features/api-tokens/rate-limit";
+import {
+  consumeApiTokenRateLimitInDb,
+  markApiTokenRateLimitedInDb,
+} from "@/features/api-tokens/rate-limit";
 import { getCategoryBudget } from "@/features/budgets/queries";
 import { suggestCategory } from "@/features/categorization/suggest";
-import { handleApplePay, MESSAGES } from "@/features/transactions/apple-pay";
+import {
+  handleApplePay,
+  MESSAGES,
+  type RateLimitBlock,
+  type RateLimitKind,
+} from "@/features/transactions/apple-pay";
 import { recordApplePayInDb } from "@/features/transactions/apple-pay-store";
 import { reportFailure, reportSuccess } from "@/lib/alerts";
 import { describeError } from "@/lib/errors";
+
+/** Corpo do aviso: sem token, prefixo, id nem valores (#85). */
+const RATE_LIMIT_ALERTS: Record<RateLimitKind, string> = {
+  minute: "[apple-pay] token bloqueado pelo limite por minuto",
+  day: "[apple-pay] token bloqueado pelo limite diário",
+};
+
+/**
+ * Depois da resposta: marca o token, para Ajustes → Tokens de API avisar, e
+ * manda a falha para o check do Apple Pay.
+ */
+function onRateLimited(block: RateLimitBlock) {
+  after(async () => {
+    try {
+      await markApiTokenRateLimitedInDb(block.tokenId, block.at);
+    } catch (error) {
+      console.error(
+        "[apple-pay] falha ao marcar o token bloqueado",
+        describeError(error),
+      );
+    }
+    await reportFailure("apple-pay", RATE_LIMIT_ALERTS[block.limit], []);
+  });
+}
 
 /**
  * Registro de compras pelo Atalho do iPhone (SPEC §5.2). A lógica fica em
  * `handleApplePay`; aqui só entram as dependências reais.
  *
  * Os alertas (docs/DEPLOY.md) vão no `after()`, para não atrasar a notificação
- * no iPhone. Recusas (400, 401, 429) não avisam nada.
+ * no iPhone. Recusas 400 e 401 não avisam nada. O 429 avisa (pode ser um token
+ * vazado), mas só no início de cada bloqueio, e o aviso diz só qual limite foi
+ * atingido (#85).
  *
  * Nunca logar o token nem o cabeçalho `Authorization` (§9).
  */
@@ -27,6 +61,7 @@ export async function POST(request: Request) {
     const { status, body } = await handleApplePay(request, {
       authenticate: (req) => authenticateApiToken(req),
       consumeRateLimit: consumeApiTokenRateLimitInDb,
+      onRateLimited,
       suggestCategory,
       record: recordApplePayInDb,
       // Início, extrato e relatórios mostram o lançamento novo.
